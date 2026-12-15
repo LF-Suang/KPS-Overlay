@@ -1,0 +1,23 @@
+# Build artifacts
+*.exe
+*.o
+*.obj
+*.res
+*.pdb
+*.ilk
+
+# Backups
+*.bak
+
+# Runtime state (updated frequently during use)
+stats.json
+overlay.json
+appearance.json
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local user settings
+config.json
+*.tmp

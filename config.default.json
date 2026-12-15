@@ -1,0 +1,289 @@
+{
+  "defaultMode": "OSU!mania 4k模板",
+  "stats": {
+    "totalReset": "startup",
+    "width": 274,
+    "height": 30,
+    "fontScale": 1,
+    "visible": true,
+    "itemGap": 18,
+    "align": "center",
+    "fontWeight": "bold",
+    "strokeWidth": 1.6,
+    "items": [
+      {
+        "type": "kps",
+        "label": "KPS",
+        "enabled": true,
+        "labelPos": "suffix"
+      },
+      {
+        "type": "peak",
+        "label": "最大",
+        "enabled": true,
+        "labelPos": "suffix"
+      },
+      {
+        "type": "avg",
+        "label": "平均",
+        "enabled": true
+      },
+      {
+        "type": "total",
+        "label": "",
+        "enabled": true
+      }
+    ],
+    "showPeak": true,
+    "showTotal": true,
+    "bg": false,
+    "gap": 23,
+    "showKeyBoxes": false,
+    "showGraph": false,
+    "kpsColorEnabled": true,
+    "kpsColors": [
+      {
+        "min": 0,
+        "color": "#FFFFFF"
+      },
+      {
+        "min": 15,
+        "color": "#61D8F3"
+      },
+      {
+        "min": 23,
+        "color": "#FBBF24"
+      },
+      {
+        "min": 30,
+        "color": "#F87171"
+      }
+    ]
+  },
+  "modes": {
+    "OSU!mania 4k模板": {
+      "keys": [
+        "D",
+        "F",
+        "J",
+        "K"
+      ],
+      "width": 26,
+      "gap": 15,
+      "scale": 1,
+      "visible": true,
+      "showKeys": false,
+      "showLabels": false,
+      "showBars": true,
+      "barDirection": "up",
+      "barRadius": 0,
+      "barWidthRatio": 1,
+      "barFade": false,
+      "keyRadius": 4,
+      "align": "left",
+      "color": "#61D8F3",
+      "height": 318,
+      "speed": 400,
+      "fade": 70,
+      "counter": false,
+      "keyHeight": 0
+    },
+    "OSU!mania 多K模板": {
+      "keys": [
+        "D",
+        "F",
+        "Space",
+        "J",
+        "K"
+      ],
+      "width": 35,
+      "gap": 0,
+      "scale": 1,
+      "visible": true,
+      "showKeys": false,
+      "showLabels": false,
+      "showBars": true,
+      "barDirection": "up",
+      "barRadius": 2,
+      "barWidthRatio": 1,
+      "barFade": false,
+      "keyRadius": 4,
+      "align": "left",
+      "color": "#61D8F3",
+      "height": 300,
+      "speed": 550,
+      "fade": 70,
+      "counter": false
+    },
+    "OSU!std": {
+      "keys": [
+        "Z",
+        "X"
+      ],
+      "width": 35,
+      "gap": 4,
+      "scale": 1,
+      "visible": true,
+      "showKeys": false,
+      "showLabels": false,
+      "showBars": true,
+      "barDirection": "up",
+      "barRadius": 2,
+      "barWidthRatio": 0.8,
+      "barFade": false,
+      "keyRadius": 4,
+      "align": "left",
+      "color": "#61D8F3",
+      "height": 300,
+      "speed": 450,
+      "fade": 70,
+      "counter": false
+    },
+    "OSU!taiko": {
+      "keys": [
+        "D",
+        "F",
+        "J",
+        "K"
+      ],
+      "width": 35,
+      "gap": 4,
+      "scale": 1,
+      "visible": true,
+      "showKeys": true,
+      "showLabels": true,
+      "showBars": true,
+      "barDirection": "up",
+      "barRadius": 2,
+      "barWidthRatio": 0.8,
+      "barFade": false,
+      "keyRadius": 4,
+      "align": "left",
+      "color": "#FFD24A",
+      "height": 300,
+      "speed": 450,
+      "fade": 70,
+      "counter": true
+    },
+    "OSU!catch": {
+      "keys": [
+        "Z",
+        "X",
+        ","
+      ],
+      "width": 35,
+      "gap": 4,
+      "scale": 1,
+      "visible": true,
+      "showKeys": true,
+      "showLabels": true,
+      "showBars": true,
+      "barDirection": "up",
+      "barRadius": 2,
+      "barWidthRatio": 0.8,
+      "barFade": false,
+      "keyRadius": 4,
+      "align": "left",
+      "color": "#FFB300",
+      "height": 300,
+      "speed": 450,
+      "fade": 70,
+      "counter": true
+    }
+  },
+  "gameBindings": {
+    "std": {
+      "template": "OSU!std",
+      "keys": [
+        "Z",
+        "X"
+      ]
+    },
+    "taiko": {
+      "template": "OSU!taiko",
+      "keys": [
+        "D",
+        "F",
+        "J",
+        "K"
+      ]
+    },
+    "catch": {
+      "template": "OSU!catch",
+      "keys": [
+        "Z",
+        "X",
+        ","
+      ]
+    },
+    "4k": {
+      "template": "OSU!mania 4k模板",
+      "keys": [
+        "D",
+        "F",
+        "J",
+        "K"
+      ]
+    },
+    "6k": {
+      "template": "OSU!mania 多K模板",
+      "keys": [
+        "S",
+        "D",
+        "F",
+        "J",
+        "K",
+        "L"
+      ]
+    },
+    "7k": {
+      "template": "OSU!mania 多K模板",
+      "keys": [
+        "S",
+        "D",
+        "F",
+        "Space",
+        "J",
+        "K",
+        "L"
+      ]
+    },
+    "8k": {
+      "keys": [
+        "A",
+        "S",
+        "D",
+        "F",
+        "J",
+        "K",
+        "L",
+        ";"
+      ],
+      "template": "OSU!mania 多K模板"
+    },
+    "9k": {
+      "keys": [
+        "A",
+        "S",
+        "D",
+        "F",
+        "Space",
+        "J",
+        "K",
+        "L",
+        ";"
+      ],
+      "template": "OSU!mania 多K模板"
+    },
+    "5k": {
+      "keys": [
+        "D",
+        "F",
+        "Space",
+        "J",
+        "K"
+      ],
+      "template": "OSU!mania 多K模板"
+    }
+  }
+}
