@@ -201,13 +201,15 @@ void onTosu(bool connected, const std::string &m, bool game, bool newRun) {
   if (connected) clearTitleState();
   const bool start = connected && game && (!playing || newRun);
   if (start) runTotal = 0;
-  // Follow the initial selection until the first real run. If its ruleset
-  // arrives late, accept it as soon as a configured template is available.
-  const bool takeMode = start || (connected && game && !keepPlayedMode);
+  const bool followGame = connected && game;
+  const bool unresolved = m.empty() || m == "mania";
+  // Keep the manual default until the first real play begins, and do not wipe
+  // an active layout when tosu has not resolved a concrete mode/key count yet.
+  const bool takeMode = followGame && (start || !keepPlayedMode) && !unresolved;
   if (takeMode) keepPlayedMode = owners.count(m) != 0;
-  const bool retain = keepPlayedMode && !takeMode;
-  const auto gameId = retain ? activeGame : (connected ? m : std::string());
-  const auto target = retain ? mode : !connected ? manualMode :
+  const bool retain = (keepPlayedMode && !takeMode) || (followGame && unresolved);
+  const auto gameId = retain ? activeGame : (followGame ? m : std::string());
+  const auto target = retain ? mode : !followGame ? manualMode :
       (owners.count(m) ? owners.at(m) : std::string());
   if (mode != target || activeGame != gameId || connected != online) {
     activeGame = gameId;

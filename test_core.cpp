@@ -25,6 +25,20 @@ int main() {
   kp_ready(slow); assert(!slow.awaiting);
   assert(mode == "4k");
   assert(offlineCount && displayTotal()==0);
+  // Idle tosu frames before the first real play must not overwrite manualMode.
+  onTosu(true, "", false, false);
+  assert(mode == "4k" && down.size() == 4);
+  onTosu(true, "mania", false, false);
+  assert(mode == "4k" && down.size() == 4);
+  onTosu(true, "std", false, false);
+  assert(mode == "4k" && down.size() == 4);
+  keyEvent('D', true);
+  assert(down[0] && seq == 1);
+  keyEvent('D', false);
+  onTosu(false, "", false, false);
+  assert(mode == "4k" && down.size() == 4);
+  dailyCounts.clear();
+  dirty = false;
   // Exercise the explicit opt-out as well as the default path below.
   offlineCount = false;
   keyEvent('D', true);
@@ -104,6 +118,7 @@ int main() {
   // A missing break in the song picker must not survive into gameplay.
   bindings["check6"] = {'S','D','F','J','K','L'};
   owners["check6"]="check6"; gameKeys["check6"]=bindings.at("check6");
+  onTosu(true, "check6", true, true);
   onTosu(true, "check6", false, false);
   keyEvent('D', true);
   const auto allUp = [](int) { return false; };
@@ -206,8 +221,14 @@ int main() {
   assert(!kp_tosu::parseSample(info).playing);
   // Settle a 6K run, then browse 4K/standard, watch a replay and reconnect.
   // Only the next local start can replace the displayed template.
-  onTosu(true, "6k", true, true);
-  assert(mode == "6k" && down.size() == 6 && manualMode == "4k");
+  // An unresolved mania CS frame at start keeps the active layout until resolved.
+  keepPlayedMode = false;
+  mode = manualMode;
+  activeGame.clear();
+  onTosu(true, "mania", true, true);
+  assert(mode == "4k" && down.size() == 4 && !keepPlayedMode);
+  onTosu(true, "6k", true, false);
+  assert(mode == "6k" && down.size() == 6 && manualMode == "4k" && keepPlayedMode);
   keyEvent('D', true);
   keyEvent('D', false);
   const U resultEpoch = epoch, resultTotal = total;
