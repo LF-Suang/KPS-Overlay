@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("KPS Overlay Settings")]
 [assembly: System.Reflection.AssemblyProduct("KPS Overlay")]
-[assembly: System.Reflection.AssemblyDescription("KPS Overlay 设置与悬浮窗")]
+[assembly: System.Reflection.AssemblyDescription(KPSOverlaySettings.UiText.Description)]
 
 namespace KPSOverlaySettings
 {
@@ -84,8 +84,8 @@ namespace KPSOverlaySettings
             }
             catch (Exception ex)
             {
-                MessageBox.Show("编辑器启动失败：" + Environment.NewLine + ex.Message,
-                    "KPS Overlay 设置", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(string.Format(UiText.StartupError, Environment.NewLine, ex.Message),
+                    UiText.DialogTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
         }
@@ -93,7 +93,7 @@ namespace KPSOverlaySettings
 
     static class SettingsApplication
     {
-        internal const string Title = "KPS Overlay 设置编辑器";
+        internal const string Title = UiText.AppTitle;
 
         [DllImport("user32.dll")]
         static extern bool IsIconic(IntPtr window);
@@ -268,7 +268,7 @@ namespace KPSOverlaySettings
         public static readonly Color WarnSoft = Color.FromArgb(255, 245, 230);
         public static readonly Color Err = Color.FromArgb(199, 74, 74);
 
-        public static readonly Font Ui, UiSmall, UiBold, UiTitle, UiSection, UiMono;
+        public static readonly Font Ui, UiSmall, UiSmallBold, UiBold, UiTitle, UiSection, UiMono;
         public static readonly float DpiScale;
 
         static Theme()
@@ -278,6 +278,7 @@ namespace KPSOverlaySettings
             DpiScale = Math.Max(1f, dpi / 96f);
             Ui = new Font("Microsoft YaHei UI", 9.25f, FontStyle.Regular, GraphicsUnit.Point);
             UiSmall = new Font("Microsoft YaHei UI", 8.25f, FontStyle.Regular, GraphicsUnit.Point);
+            UiSmallBold = new Font("Microsoft YaHei UI", 8.25f, FontStyle.Bold, GraphicsUnit.Point);
             UiBold = new Font("Microsoft YaHei UI", 9.25f, FontStyle.Bold, GraphicsUnit.Point);
             UiTitle = new Font("Microsoft YaHei UI", 12.5f, FontStyle.Bold, GraphicsUnit.Point);
             UiSection = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold, GraphicsUnit.Point);
@@ -649,7 +650,7 @@ namespace KPSOverlaySettings
         {
             var parser = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
             var root = ConvertValue(parser.DeserializeObject(text)) as JMap;
-            if (root == null) throw new FormatException("config.json 根节点不是对象。");
+            if (root == null) throw new FormatException(UiText.InvalidRoot);
             return root;
         }
 
@@ -692,37 +693,37 @@ namespace KPSOverlaySettings
         {
             ValidateResult r = new ValidateResult();
             JMap modes = ConfigStore.Modes(root);
-            if (modes.Count == 0) r.Errors.Add("请先创建一个模板。");
+            if (modes.Count == 0) r.Errors.Add(UiText.CreateTemplateFirst);
 
             foreach (string name in modes.Order)
             {
                 JMap m = modes.Get(name) as JMap;
-                if (m == null) { r.Errors.Add("模板 " + name + " 不是对象。"); continue; }
+                if (m == null) { r.Errors.Add(string.Format(UiText.InvalidTemplate, name)); continue; }
                 object[] keys = m.Get("keys") as object[];
                 if (keys == null || keys.Length == 0)
                 {
-                    r.Errors.Add("模板 " + name + " 没有按键。");
+                    r.Errors.Add(string.Format(UiText.EmptyTemplate, name));
                     continue;
                 }
                 HashSet<int> seen = new HashSet<int>();
                 foreach (object o in keys)
                 {
                     string ks = o as string;
-                    if (ks == null) { r.Errors.Add("模板 " + name + " 含有非字符串键名。"); continue; }
+                    if (ks == null) { r.Errors.Add(string.Format(UiText.InvalidKeyType, name)); continue; }
                     int vk = KeyNames.VkFor(ks);
-                    if (vk < 0) r.Errors.Add("模板 " + name + "：未知键名「" + ks + "」。");
+                    if (vk < 0) r.Errors.Add(string.Format(UiText.UnknownKey, name, ks));
                     else if (!seen.Add(vk))
-                        r.Errors.Add("模板 " + name + "：键「" + ks + "」重复。");
+                        r.Errors.Add(string.Format(UiText.DuplicateKey, name, ks));
                 }
                 string align = m.Str("align", "center").ToLowerInvariant();
                 if (align != "left" && align != "center" && align != "right")
-                    r.Errors.Add("模板 " + name + "：align 必须是 left/center/right。");
+                    r.Errors.Add(string.Format(UiText.InvalidAlignment, name));
             }
 
             GameRoutes.Validate(root,r);
             string def = root.Str("defaultMode", null);
             if (def == null || !modes.Has(def))
-                r.Errors.Add("找不到默认模板，请在左侧重新设置默认模板。");
+                r.Errors.Add(UiText.MissingDefault);
             return r;
         }
     }

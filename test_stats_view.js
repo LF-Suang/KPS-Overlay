@@ -30,6 +30,13 @@ assert.equal(rows(flex)[1][2],'#222'); // Legacy: an omitted switch still uses t
 const tiers = {accent:'#abc', kpsColors:[{min:0,color:'#123'}], items:[{type:'kps'}]};
 assert.equal(rows(draw({...tiers,kpsColorEnabled:false}))[0][2],'#abc');
 assert.equal(rows(draw({...tiers,kpsColorEnabled:true}))[0][2],'#123');
+const tierAt = (kps, kpsColors) => rows(draw({...tiers,kpsColors},{kps}))[0][2];
+const ranged = [{min:5,max:10,color:'#456'},{min:2,max:12,color:'#123'}];
+assert.deepEqual([1,2,5,10,11,12,13].map(kps => tierAt(kps,ranged)),
+  ['#abc','#123','#456','#456','#123','#123','#abc']);
+assert.equal(tierAt(13,[...ranged,{min:0,color:'#789'}]),'#789');
+assert.equal(tierAt(1000,[{min:20,max:null,color:'#789'}]),'#789');
+assert.equal(tierAt(1000,[{min:20,max:999,color:'#789'}]),'#abc');
 console.log('PASS stats legacy flags, precise total, item order / labels / colors, spacing, alignment, stroke, visibility, suffix, thousands, kpsColors and column layout');
 
 assert.deepEqual(flex.strokes,flex.fills.map(r=>r[0]));
@@ -169,4 +176,6 @@ assert.equal(tallerKeys.keys.style.bottom,keysOnly.keys.style.bottom);
 assert.ok(tallerKeys.keys.height>keysOnly.keys.height);
 assert.equal(scene({y:30,canvasHeight:500}).keys.style.top,'130px');
 assert.equal(rows(draw({items:[{type:'kps'}]},{kps:24}))[0][2],'#FBBF24');
+assert.equal(draw({},{down:[null]},undefined,null,{labelMode:'pressed',counter:false},'keys').fills.length,0);
+assert.equal(draw({},{down:[100]},undefined,null,{labelMode:'pressed',counter:false},'keys').fills[0][0],'D');
 console.log('PASS OBS viewport sizes, common origin, stacking, spacing, legacy conversion and default tiers');

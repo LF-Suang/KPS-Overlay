@@ -12,7 +12,6 @@ namespace KPSOverlaySettings
     {
         static readonly Color HistoryBorder=Color.FromArgb(223,229,244), Lavender=Color.FromArgb(200,197,255), Track=Color.FromArgb(231,238,254);
         static readonly string[] Presets={"week","last","month","all","range"};
-        const string LifetimeTip="每日记录包含所有绑定键的按下次数。游戏累计次数只在 tosu 确认正在游玩或允许离线计数时增加，且包含启用每日记录前的次数。";
         DailyHistory history=new DailyHistory();
         KeyValuePair<DateTime,long>[] historyRows=new KeyValuePair<DateTime,long>[0];
         string preset="week", historyError;
@@ -22,8 +21,8 @@ namespace KPSOverlaySettings
         DateTime lastStatsWriteUtc;
         long lastStatsLength, rangePeak;
         int peakIndex, hoverDay=-1;
-        readonly Label[] values=new Label[4];
-        Label peakNote, lifetimeNote, spanNote, peakBadge, detailCount;
+        readonly Label[] values=new Label[3];
+        Label peakNote, spanNote, peakBadge, detailCount;
         DateTimePicker startPicker,endPicker;
         FlowLayoutPanel dates;
         TableLayoutPanel historyLayout;
@@ -57,7 +56,7 @@ namespace KPSOverlaySettings
             var track=Flow(); track.Padding=new Padding(D(4));
             track.Paint+=delegate(object s,PaintEventArgs e){ Gfx.FillRound(e.Graphics,track.ClientRectangle,D(18),Track,null,0); };
             toolbar.Controls.Add(track);
-            string[] names={"本周","上周","本月","全部时间","自定义范围"};
+            string[] names={UiText.ThisWeek,UiText.LastWeek,UiText.ThisMonth,UiText.AllTime,UiText.CustomRange};
             for(int i=0;i<names.Length;i++) {
                 string key=Presets[i]; var b=pills[i]=new Button { Text=names[i], AccessibleName=names[i], AutoSize=false, Size=new Size(D(22+names[i].Length*15),D(30)), Margin=Padding.Empty, FlatStyle=FlatStyle.Flat, BackColor=Track, Cursor=Cursors.Hand };
                 b.FlatAppearance.BorderSize=0;
@@ -70,32 +69,31 @@ namespace KPSOverlaySettings
                 b.Click+=delegate { SelectPreset(key); }; track.Controls.Add(b);
             }
             var actions=Flow(); actions.Dock=DockStyle.Right; toolbar.Controls.Add(actions);
-            var refresh=SoftButton("刷新"); refresh.Click+=delegate { RefreshHistoryView(true); };
-            var export=SoftButton("导出 CSV"); export.Click+=delegate { ExportHistory(); };
+            var refresh=SoftButton(UiText.Refresh); refresh.Click+=delegate { RefreshHistoryView(true); };
+            var export=SoftButton(UiText.ExportCsv); export.Click+=delegate { ExportHistory(); };
             actions.Controls.AddRange(new Control[]{refresh,export});
             dates=Flow(); dates.Visible=false; layout.Controls.Add(dates,0,1);
-            startPicker=Picker("开始日期"); endPicker=Picker("结束日期"); startPicker.Value=historyToday.AddDays(-6);
-            dates.Controls.AddRange(new Control[]{new Label{Text="开始",AutoSize=true,Margin=new Padding(6,6,4,0)},startPicker,new Label{Text="— 结束",AutoSize=true,Margin=new Padding(4,6,4,0)},endPicker});
+            startPicker=Picker(UiText.StartDate); endPicker=Picker(UiText.EndDate); startPicker.Value=historyToday.AddDays(-6);
+            dates.Controls.AddRange(new Control[]{new Label{Text=UiText.RangeStart,AutoSize=true,Margin=new Padding(6,6,4,0)},startPicker,new Label{Text=UiText.RangeEnd,AutoSize=true,Margin=new Padding(4,6,4,0)},endPicker});
             startPicker.ValueChanged+=delegate { if(endPicker.Value.Date<startPicker.Value.Date) endPicker.Value=startPicker.Value; UpdateHistoryRange(); };
             endPicker.ValueChanged+=delegate { if(startPicker.Value.Date>endPicker.Value.Date) startPicker.Value=endPicker.Value; UpdateHistoryRange(); };
 
-            tiles=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=4, Margin=Padding.Empty };
+            tiles=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=values.Length, Margin=Padding.Empty };
             tiles.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             layout.Controls.Add(tiles,0,2);
-            string[] titles={"所选时段总次数","平均每天按键次数","单日最多按键次数","每日记录合计"};
-            for(int i=0;i<4;i++) {
-                tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,25));
+            string[] titles={UiText.RangeTotal,UiText.DailyAverage,UiText.DailyPeak};
+            for(int i=0;i<titles.Length;i++) {
+                tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/titles.Length));
                 var tile=Card(i); tiles.Controls.Add(tile,i,0);
                 values[i]=Caption("",Theme.UiTitle,Theme.Text,DockStyle.Fill,30); tile.Controls.Add(values[i]);
                 var note=Caption("",Theme.UiSmall,Theme.Muted,DockStyle.Bottom,20); tile.Controls.Add(note);
                 var title=Caption(titles[i],Theme.Ui,Theme.Muted,DockStyle.Top,22); tile.Controls.Add(title);
                 if(i==2) peakNote=note;
-                if(i==3) { lifetimeNote=note; foreach(Control c in tile.Controls) tips.SetToolTip(c,LifetimeTip); }
             }
             var trend=Card(-1); layout.Controls.Add(trend,0,3);
             chart=new BufferedCanvas { Dock=DockStyle.Fill, BackColor=Color.White }; trend.Controls.Add(chart);
             var header=new Panel { Dock=DockStyle.Top, Height=D(30),BackColor=Color.White }; trend.Controls.Add(CaptionSpan()); trend.Controls.Add(header);
-            header.Controls.Add(Caption("按键趋势",Theme.UiSection,Theme.Text,DockStyle.Fill,30));
+            header.Controls.Add(Caption(UiText.Trend,Theme.UiSection,Theme.Text,DockStyle.Fill,30));
             peakBadge=Caption("",Theme.UiBold,Theme.Accent,DockStyle.Right,30); header.Controls.Add(peakBadge);
             peakBadge.Paint+=delegate(object s,PaintEventArgs e){ Gfx.FillRound(e.Graphics,peakBadge.ClientRectangle,D(14),Theme.AccentSoft,null,0); Gfx.Text(e.Graphics,peakBadge.Text,peakBadge.Font,Theme.Accent,peakBadge.ClientRectangle,StringAlignment.Center,StringAlignment.Center); };
             chart.Paint+=delegate(object s,PaintEventArgs e){ PaintTrend(e.Graphics,chart.ClientRectangle,historyRows,rangePeak,peakIndex,hoverDay,historyError); };
@@ -103,12 +101,12 @@ namespace KPSOverlaySettings
             chart.MouseLeave+=delegate { SetHover(-1); };
             var listCard=Card(-1); layout.Controls.Add(listCard,0,4);
             details=new ListView { Dock=DockStyle.Fill, View=View.Details, BorderStyle=BorderStyle.None, HeaderStyle=ColumnHeaderStyle.Nonclickable, OwnerDraw=true, FullRowSelect=true };
-            listCard.Controls.Add(details); details.Columns.Add("日期"); details.Columns.Add("占最高单日的比例"); details.Columns.Add("按下总数",100,HorizontalAlignment.Right);
+            listCard.Controls.Add(details); details.Columns.Add(UiText.DateHeader); details.Columns.Add(UiText.PeakRatio); details.Columns.Add(UiText.PressCount,100,HorizontalAlignment.Right);
             details.Resize+=delegate { ResizeDetailColumns(); };
             details.DrawColumnHeader+=delegate(object s,DrawListViewColumnHeaderEventArgs e){ using(var b=new SolidBrush(Theme.Field)) e.Graphics.FillRectangle(b,e.Bounds); Gfx.Text(e.Graphics,e.Header.Text,Theme.UiSmall,Theme.Muted,Rectangle.Inflate(e.Bounds,-6,0),e.ColumnIndex==2?StringAlignment.Far:StringAlignment.Near,StringAlignment.Center); };
             details.DrawSubItem+=DrawDetail;
             var listHead=new Panel { Dock=DockStyle.Top,Height=D(34),BackColor=Color.White }; listCard.Controls.Add(listHead);
-            listHead.Controls.Add(Caption("每日明细",Theme.UiSection,Theme.Text,DockStyle.Fill,34));
+            listHead.Controls.Add(Caption(UiText.DailyDetails,Theme.UiSection,Theme.Text,DockStyle.Fill,34));
             detailCount=Caption("",Theme.Ui,Theme.Muted,DockStyle.Right,34); detailCount.Width=D(180); detailCount.TextAlign=ContentAlignment.MiddleRight; listHead.Controls.Add(detailCount);
             // Preserve a usable list at smaller window heights.
             layout.Resize+=delegate { UpdateTrendHeight(); };
@@ -155,7 +153,7 @@ namespace KPSOverlaySettings
             catch(FileNotFoundException) { history=new DailyHistory(); length=-1; writeUtc=DateTime.MinValue; }
             catch(Exception ex) { history=new DailyHistory(); error=ex.Message; }
             historyToday=today;
-            historyError=error==null?null:"无法读取历史统计，请刷新重试。";
+            historyError=error==null?null:UiText.HistoryError;
             tips.SetToolTip(spanNote,error);
             UpdateHistoryRange();
             lastStatsPath=file.FullName; lastStatsWriteUtc=writeUtc; lastStatsLength=length;
@@ -176,33 +174,33 @@ namespace KPSOverlaySettings
         void UpdateHistoryRange() {
             historyRows=history.Range(historyToday,preset,startPicker.Value,endPicker.Value);
             var recorded=DailyHistory.Details(historyRows).ToArray(); rangePeak=recorded.Select(r=>r.Value).DefaultIfEmpty().Max(); peakIndex=Array.FindIndex(historyRows,r=>r.Value==rangePeak);
-            decimal sum=recorded.Sum(r=>(decimal)r.Value), dailySum=history.Days.Values.Sum(n=>(decimal)n);
-            values[0].Text=sum.ToString("N0"); values[1].Text=(historyRows.Length==0?0:sum/historyRows.Length).ToString("N1"); values[2].Text=rangePeak.ToString("N0"); values[3].Text=dailySum.ToString("N0");
-            peakNote.Text=rangePeak==0?"—":DailyHistory.DateKey(historyRows[peakIndex].Key); lifetimeNote.Text=dailySum==history.Lifetime?"":"游戏累计次数："+history.Lifetime.ToString("N0");
-            spanNote.Text=historyRows.Length==0?"—":DailyHistory.DateKey(historyRows[0].Key)+" — "+DailyHistory.DateKey(historyRows[historyRows.Length-1].Key);
-            peakBadge.Text=rangePeak==0?"峰值 —":String.Format("峰值 {0:N0} · {1:MM-dd}",rangePeak,historyRows[peakIndex].Key); peakBadge.Width=TextRenderer.MeasureText(peakBadge.Text,peakBadge.Font).Width+D(24);
-            detailCount.Text="共 "+recorded.Length+" 天有记录";
+            decimal sum=recorded.Sum(r=>(decimal)r.Value);
+            values[0].Text=sum.ToString("N0"); values[1].Text=(historyRows.Length==0?0:sum/historyRows.Length).ToString("N1"); values[2].Text=rangePeak.ToString("N0");
+            peakNote.Text=rangePeak==0?"—":DailyHistory.DateKey(historyRows[peakIndex].Key);
+            spanNote.Text=historyRows.Length==0?"—":string.Format(UiText.HistorySpan, DailyHistory.DateKey(historyRows[0].Key), DailyHistory.DateKey(historyRows[historyRows.Length-1].Key));
+            peakBadge.Text=rangePeak==0?UiText.NoPeak:string.Format(UiText.Peak,rangePeak,historyRows[peakIndex].Key); peakBadge.Width=TextRenderer.MeasureText(peakBadge.Text,peakBadge.Font).Width+D(24);
+            detailCount.Text=string.Format(UiText.RecordDays, recorded.Length);
             var rows=historyRows.Length==1?historyRows:recorded;
             details.BeginUpdate(); try { details.Items.Clear(); foreach(var r in rows) details.Items.Add(new ListViewItem(new[]{DailyHistory.DateKey(r.Key),"",r.Value.ToString("N0")}){Tag=r.Value}); } finally { details.EndUpdate(); }
             UpdateTrendHeight(); ResizeDetailColumns(); hoverDay=-1; chart.Invalidate();
         }
         void ExportHistory() {
-            using(var dlg=new SaveFileDialog { Filter="CSV 文件 (*.csv)|*.csv", FileName="KPSOverlay-history-"+historyToday.ToString("yyyyMMdd")+".csv" }) {
+            using(var dlg=new SaveFileDialog { Filter=UiText.CsvFilter, FileName="KPSOverlay-history-"+historyToday.ToString("yyyyMMdd")+".csv" }) {
                 if(dlg.ShowDialog(this)!=DialogResult.OK) return;
-                try { DailyHistory.Export(dlg.FileName,historyRows); } catch(Exception ex) { MessageBox.Show(this,ex.Message,"导出失败"); }
+                try { DailyHistory.Export(dlg.FileName,historyRows); } catch(Exception ex) { MessageBox.Show(this,ex.Message,UiText.ExportFailed); }
             }
         }
         void SetHover(int day) { if(day!=hoverDay) { hoverDay=day; chart.Invalidate(); } }
         static Rectangle Plot(Rectangle bounds) { return Rectangle.FromLTRB(D(74),D(12),bounds.Right-D(30),bounds.Bottom-D(26)); }
         internal static void PaintTrend(Graphics g,Rectangle bounds,KeyValuePair<DateTime,long>[] rows,long peak,int peakDay,int hover,string error) {
             var p=Plot(bounds); int n=rows.Length;
-            if(n==0 || peak==0) { Gfx.Text(g,error??"所选时间段暂无按键记录",Theme.Ui,Theme.Muted,bounds,StringAlignment.Center,StringAlignment.Center); return; }
+            if(n==0 || peak==0) { Gfx.Text(g,error??UiText.EmptyHistory,Theme.Ui,Theme.Muted,bounds,StringAlignment.Center,StringAlignment.Center); return; }
             if(p.Width<1 || p.Height<1) return;
             g.SmoothingMode=SmoothingMode.AntiAlias;
             double unit=Math.Pow(10,Math.Floor(Math.Log10(Math.Max(1,peak/4.0)))); double step=Math.Ceiling(peak/4.0/unit)*unit;
             using(var grid=new Pen(Color.FromArgb(237,241,250))) for(int i=0;i<=4;i++) {
                 int y=p.Bottom-i*p.Height/4; grid.DashStyle=i==0?DashStyle.Solid:DashStyle.Dash; g.DrawLine(grid,p.Left,y,p.Right,y);
-                double v=i*step; string tick=v>=1e8?(v/1e8).ToString("0.##")+"亿":v>=1e4?(v/1e4).ToString("0.##")+"万":v.ToString("0");
+                double v=i*step; string tick=v>=1e8?string.Format(UiText.HundredMillion, (v/1e8).ToString("0.##")):v>=1e4?string.Format(UiText.TenThousand, (v/1e4).ToString("0.##")):v.ToString("0");
                 Gfx.Text(g,tick,Theme.UiSmall,Theme.Muted,new Rectangle(0,y-D(11),p.Left-D(7),D(22)),StringAlignment.Far,StringAlignment.Center);
             }
             Func<int,PointF> point=i=>new PointF(n==1?p.Left+p.Width/2f:p.Left+(float)((double)i*p.Width/(n-1)),p.Bottom-(float)(rows[i].Value/(4*step)*p.Height));
@@ -222,7 +220,7 @@ namespace KPSOverlaySettings
             if(hover<0 || hover>=n) return;
             var h=point(hover); using(var guide=new Pen(Lavender){DashStyle=DashStyle.Dash}) g.DrawLine(guide,h.X,p.Top,h.X,p.Bottom);
             int radius=D(5); using(var b=new SolidBrush(Theme.Accent)) using(var ring=new Pen(Color.White,D(2))) { g.FillEllipse(b,h.X-radius,h.Y-radius,2*radius,2*radius); g.DrawEllipse(ring,h.X-radius,h.Y-radius,2*radius,2*radius); }
-            string text=DailyHistory.DateKey(rows[hover].Key)+" 周"+"日一二三四五六"[(int)rows[hover].Key.DayOfWeek]+"\n"+rows[hover].Value.ToString("N0")+" 次";
+            string text=string.Format(UiText.HistoryPoint, DailyHistory.DateKey(rows[hover].Key), UiText.Weekdays[(int)rows[hover].Key.DayOfWeek], rows[hover].Value.ToString("N0"));
             int width=Math.Min(p.Width,TextRenderer.MeasureText(text,Theme.Ui).Width+D(20)),height=Math.Min(p.Height,D(52));
             var box=new Rectangle(Math.Min(p.Right-width,(int)h.X+D(10)),Math.Max(p.Top,Math.Min(p.Bottom-height,(int)h.Y-height/2)),width,height);
             Gfx.FillRound(g,box,D(9),Color.FromArgb(21,28,39),null,0); Gfx.Text(g,text,Theme.Ui,Color.White,box,StringAlignment.Center,StringAlignment.Center);

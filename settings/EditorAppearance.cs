@@ -54,7 +54,7 @@ namespace KPSOverlaySettings
             pictureStrength=(int)ClampD(style.Num("strength",65),0,100);
             string file=style.Str("picture","");
             HasWallpaper=wallpaper.SetSource(file) && pictureStrength>0;
-            if(!HasWallpaper && file.Length>0 && pictureStrength>0) Notify("背景图片不可用，已使用底色。");
+            if(!HasWallpaper && file.Length>0 && pictureStrength>0) Notify(UiText.BackgroundUnavailable);
             foreach(var c in backgrounds) c.BackColor=editorBase;
             foreach(var b in primaries) {
                 b.BackColor=Theme.Accent; b.ForeColor=Theme.OnAccent;
@@ -73,11 +73,11 @@ namespace KPSOverlaySettings
         void EditAppearance()
         {
             var original=OverlayForm.ReadState(appearanceFile);
-            using(var dialog=new Form { Text="设置窗口外观",Font=Theme.Ui,BackColor=Theme.Bg,Icon=appIcon,
+            using(var dialog=new Form { Text=UiText.EditorAppearance,Font=Theme.Ui,BackColor=Theme.Bg,Icon=appIcon,
                 ClientSize=new Size(Theme.Dpi(456),Theme.Dpi(390)), Padding=new Padding(Theme.Dpi(12)),
                 FormBorderStyle=FormBorderStyle.FixedDialog,ShowInTaskbar=false,MaximizeBox=false,MinimizeBox=false,
                 StartPosition=FormStartPosition.CenterParent,AutoScaleMode=AutoScaleMode.None }) {
-                var card=new SectionCard("设置窗口外观","这里仅修改设置窗口。要更改悬浮窗，请打开「悬浮窗」页。");
+                var card=new SectionCard(UiText.EditorAppearance);
                 var accent=new ColorField(); var background=new ColorField();
                 var presets=Flow();
                 foreach(Color color in new[]{Theme.DefaultAccent,Color.FromArgb(41,109,222),Color.FromArgb(0,139,128),
@@ -88,16 +88,16 @@ namespace KPSOverlaySettings
                     presets.Controls.Add(chip);
                 }
                 card.AddWide(presets);
-                card.AddRow("主题色",accent); card.AddRow("窗口底色",background);
+                card.AddRow(UiText.Accent,accent); card.AddRow(UiText.WindowBackground,background);
                 string picture=original.Str("picture","");
-                var buttons=Flow(); var choose=SoftButton("选择图片…"); var remove=SoftButton("移除");
+                var buttons=Flow(); var choose=SoftButton(UiText.ChooseImage); var remove=SoftButton(UiText.Remove);
                 buttons.Controls.AddRange(new Control[]{choose,remove}); card.AddWide(buttons);
                 var filename=new Label {AutoEllipsis=true,Height=Theme.Dpi(20),ForeColor=Theme.Muted,Font=Theme.UiSmall};
                 card.AddWide(filename);
                 var opacity=MakeNum(0,100,0,false);
-                card.AddRow("图片不透明度",opacity,"%");
+                card.AddRow(UiText.ImageOpacity,opacity,"%");
                 var actions=Flow(); actions.Dock=DockStyle.Bottom;
-                var reset=SoftButton("恢复默认"); var cancel=SoftButton("取消"); var save=PrimaryButton("保存外观");
+                var reset=SoftButton(UiText.RestoreDefaults); var cancel=SoftButton(UiText.Cancel); var save=PrimaryButton(UiText.SaveAppearance);
                 cancel.DialogResult=DialogResult.Cancel; dialog.CancelButton=cancel;
                 actions.Controls.AddRange(new Control[]{reset,cancel,save});
                 dialog.Controls.Add(card); dialog.Controls.Add(actions);
@@ -112,7 +112,7 @@ namespace KPSOverlaySettings
                 Action change=delegate {
                     if(syncing) return;
                     bool has=!String.IsNullOrEmpty(picture);
-                    filename.Text=has?Path.GetFileName(picture):"未设置背景图";
+                    filename.Text=has?Path.GetFileName(picture):UiText.NoBackground;
                     remove.Enabled=opacity.Enabled=has;
                     ApplyAppearance(read());
                     save.BackColor=Theme.Accent; save.ForeColor=Theme.OnAccent;
@@ -136,7 +136,7 @@ namespace KPSOverlaySettings
                             foreach(string key in style.Order) target.Set(key,style.Get(key));
                         });
                         dialog.DialogResult=DialogResult.OK;
-                    } catch(Exception ex) { MessageBox.Show(dialog,ex.Message,"外观保存失败"); }
+                    } catch(Exception ex) { MessageBox.Show(dialog,ex.Message,UiText.AppearanceSaveFailed); }
                 };
                 show(original);
                 if(dialog.ShowDialog(this)!=DialogResult.OK) ApplyAppearance(original);

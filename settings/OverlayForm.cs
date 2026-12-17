@@ -14,8 +14,9 @@ namespace KPSOverlaySettings
 {
     sealed class ClassicOptions
     {
-        internal static readonly string[] Types = { "kps", "peak", "avg", "total", "session", "mode" };
-        internal static readonly string[] Labels = { "KPS", "MAX", "AVG", "TOTAL", "本局", "模式" };
+        internal static readonly string[] Types = { "kps", "peak", "avg", "total", "session", "mode", "elapsed", "hold", "lastHold", "text" };
+        internal static readonly string[] Labels = { UiText.ShortKps, UiText.ShortMax, UiText.ShortAvg, UiText.ShortTotal, UiText.Session, UiText.Mode,
+            UiText.ShortTime, UiText.ShortHold, UiText.ShortTap, UiText.TextDefault };
         internal int Seconds, Height, FontSize, Columns;
         internal bool Graph, Counts, Bars, KeyBoxes, Metrics;
         internal int BarHeight, Opacity, BgOpacity, ModuleGap;
@@ -50,17 +51,20 @@ namespace KPSOverlaySettings
                 if(Array.IndexOf(Modules,name)>=0 && !o.Order.Contains(name)) o.Order.Add(name);
             }
             foreach(string name in Modules) if(!o.Order.Contains(name)) o.Order.Add(name);
-            var seen = new bool[Types.Length];
-            foreach (object raw in s.Get("classicItems") as object[] ?? new object[0]) {
+            var items=s.Get("classicItems") as object[];
+            if(items==null) {
+                for(int index=0;index<6;index++) o.Add(index,Labels[index],index<4);
+                return o;
+            }
+            foreach (object raw in items) {
                 JMap item = raw as JMap;
                 int i = item == null ? -1 : Array.IndexOf(Types,item.Str("type",""));
-                if (i < 0 || seen[i]) continue;
-                seen[i]=true; o.Add(i,item.Str("label",Labels[i]),item.Bool("enabled",i<4));
+                if (i < 0) continue;
+                o.Add(i,item.Str("label",Labels[i]),item.Bool("enabled",i<4 || i>=6));
             }
-            for (int i=0;i<Types.Length;i++) if (!seen[i]) o.Add(i,Labels[i],i<4);
             return o;
         }
-        void Add(int i,string label,bool enabled) {
+        internal void Add(int i,string label,bool enabled) {
             var item = new JMap(); item.Set("type",Types[i]); item.Set("label",label); item.Set("enabled",enabled); Items.Add(item);
         }
         internal void Store(JMap s) {
@@ -158,14 +162,20 @@ namespace KPSOverlaySettings
                 case "avg": return feed.State.LiveAverage.ToString("F1",System.Globalization.CultureInfo.InvariantCulture);
                 case "total": return feed.State.LiveTotal ?? "0";
                 case "session": return feed.State.LiveSession.ToString();
-                default: return (feed.GameLabel ?? "").ToUpperInvariant();
+                case "mode": return (feed.GameLabel ?? "").ToUpperInvariant();
+                case "elapsed": return feed.State.ElapsedText;
+                case "hold": return feed.State.AvgHoldMs+"ms";
+                case "lastHold": return feed.State.LastHoldMs+"ms";
+                default: return "";
             }
         }
         static int TextUnits(string s) { int n=0; foreach(char c in s) n+=c<128?1:2; return n; }
         int ClassicWidth { get {
             int columns=ColumnCount, cell=0;
             foreach(var item in classic.Items) if(classic.Metrics && item.Bool("enabled",false)) {
-                int units=(classic.Styles[2].Labels?TextUnits(item.Str("label","")):0)+Math.Max(6,TextUnits(MetricValue(item.Str("type",""))));
+                string type=item.Str("type","");
+                int units=type=="text" ? TextUnits(item.Str("label","")) :
+                    (classic.Styles[2].Labels?TextUnits(item.Str("label","")):0)+Math.Max(6,TextUnits(MetricValue(type)));
                 cell=Math.Max(cell,24+(int)Math.Ceiling(units*classic.FontSize*.61));
             }
             return Math.Max(Math.Max(260,classic.KeyBoxes || classic.Bars ? 18+58*feed.Mode.Keys.Length : 0),20+cell*columns);
@@ -216,7 +226,7 @@ namespace KPSOverlaySettings
                 FormatFlags=StringFormatFlags.NoWrap, Trimming=StringTrimming.EllipsisCharacter })
             using (var ink = new SolidBrush(Color.White))
             {
-                if(Empty) { if(!locked) g.DrawString("请在悬浮窗布局中勾选要显示的内容",mono,ink,new RectangleF(0,0,w,ClassicHeight),center); return; }
+                if(Empty) { if(!locked) g.DrawString(UiText.EmptyOverlay,mono,ink,new RectangleF(0,0,w,ClassicHeight),center); return; }
                 if(classic.KeyBoxes || classic.Bars) {
                     var lanes=PreviewRenderer.Measure(feed.Mode,feed.Stats);
                     float span=n==0?1:lanes.LaneX[n-1]+lanes.LaneW[n-1]-lanes.Pad;
@@ -251,10 +261,11 @@ namespace KPSOverlaySettings
                     string type=item.Str("type","");
                     var box=new RectangleF(14+(index%cols)*cw,MetricY+(index/cols)*RowHeight,cw-9,RowHeight);
                     center.Alignment=StringAlignment.Near; ink.Color=metrics.Ink??Color.LightGray;
-                    if(metrics.Labels) g.DrawString(item.Str("label",""),metric,ink,box,center);
-                    center.Alignment=metrics.Labels?StringAlignment.Far:StringAlignment.Center;
+                    bool showLabel=metrics.Labels && type!="text";
+                    if(showLabel) g.DrawString(item.Str("label",""),metric,ink,box,center);
+                    center.Alignment=showLabel?StringAlignment.Far:StringAlignment.Center;
                     ink.Color=metrics.Data??(type=="kps" ? feed.Stats.ResolveKpsColor(feed.State.LiveKps) ?? Color.White : Color.White);
-                    g.DrawString(MetricValue(type),metric,ink,box,center);
+                    g.DrawString(type=="text" ? item.Str("label","") : MetricValue(type),metric,ink,box,center);
                     index++;
                 }
                 if (!classic.Graph) return;
@@ -311,7 +322,7 @@ namespace KPSOverlaySettings
         internal const int ReloadMessage = 0x8023;
         internal const int ViewMessage = 0x8022;
         internal static readonly string[] Views = { "classic", "keys", "stats", "all" };
-        internal static readonly string[] ViewLabels = { "自定义布局", "仅按键", "仅统计", "按键 + 统计" };
+        internal static readonly string[] ViewLabels = { UiText.CustomLayout, UiText.KeysOnly, UiText.StatsOnly, UiText.KeysAndStats };
         internal static int ReadView(JMap state) { return Math.Max(0, Array.IndexOf(Views, state.Str("view", "classic"))); }
         internal static string StatePath(string config) { return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(config)), "overlay.json"); }
         internal static JMap ReadState(string path)
@@ -380,16 +391,16 @@ namespace KPSOverlaySettings
                 menu.Opening += delegate { item.Checked = viewMode == Views[index]; };
             }
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("重置位置到屏幕中央", null, delegate { CenterOverlay(); });
-            menu.Items.Add("恢复 100% 大小", null, delegate { SetZoom(1); });
-            menu.Items.Add("锁定位置，让鼠标点击穿过悬浮窗", null, delegate { ToggleLock(); });
-            ToolStripMenuItem top = new ToolStripMenuItem("始终置顶", null, delegate { ToggleTop(); });
+            menu.Items.Add(UiText.ResetPosition, null, delegate { CenterOverlay(); });
+            menu.Items.Add(UiText.ResetZoom, null, delegate { SetZoom(1); });
+            menu.Items.Add(UiText.LockThrough, null, delegate { ToggleLock(); });
+            ToolStripMenuItem top = new ToolStripMenuItem(UiText.AlwaysOnTop, null, delegate { ToggleTop(); });
             menu.Items.Add(top);
             menu.Opening += delegate { top.Checked = TopMost; };
-            menu.Items.Add("打开设置编辑器", null, delegate {
+            menu.Items.Add(UiText.OpenEditor, null, delegate {
                 Process.Start(Application.ExecutablePath, "\"" + configPath + "\"");
             });
-            menu.Items.Add("关闭悬浮窗", null, delegate { Close(); });
+            menu.Items.Add(UiText.CloseOverlay, null, delegate { Close(); });
             menu.Closed += delegate { PostMessage(Handle,0,IntPtr.Zero,IntPtr.Zero); };
             timer.Tick += delegate { RefreshFrame(); };
         }

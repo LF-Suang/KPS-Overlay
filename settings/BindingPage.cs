@@ -118,14 +118,14 @@ namespace KPSOverlaySettings
         KeyRow CreateKeyRow(string id)
         {
             var r=new KeyRow();
-            r.Host=new Panel { BackColor=Theme.Card };
-            r.Name=SoftButton(id=="" ? "手动键位" : FormatModeName(id));
+            r.Host=new Panel { BackColor=Theme.Bg };
+            r.Name=SoftButton(id=="" ? UiText.ManualKeys : FormatModeName(id));
             r.Name.Padding=Padding.Empty;
             r.Name.FlatAppearance.BorderSize=0;
             r.Name.Click+=delegate { CancelCapture(); SelectBindingRow(id); };
-            r.Rebind=PrimaryButton("重新绑定");
+            r.Rebind=PrimaryButton(UiText.Rebind);
             r.Rebind.Padding=Padding.Empty;
-            r.Rebind.AccessibleName=r.Name.Text+" 重新绑定";
+            r.Rebind.AccessibleName=string.Format(UiText.RebindAccessible, r.Name.Text);
             r.Rebind.Click+=delegate {
                 if(recording>=0 && editingGame==id) { CancelCapture(); return; }
                 SelectBindingRow(id); BeginCapture(0,true);
@@ -134,7 +134,7 @@ namespace KPSOverlaySettings
             r.Host.Disposed+=delegate { primaries.Remove(r.Rebind); };
             r.Count=MakeCombo();
             r.Count.Visible=LinkedCount(id)==0;
-            for(int i=1;i<=ManualLimit;i++) r.Count.Items.Add(i+" 键");
+            for(int i=1;i<=ManualLimit;i++) r.Count.Items.Add(string.Format(UiText.KeyCount, i));
             r.Count.SelectionChangeCommitted+=delegate {
                 int n=r.Count.SelectedIndex+1;
                 SelectBindingRow(id); ChooseCount(n);
@@ -143,8 +143,8 @@ namespace KPSOverlaySettings
             r.Keys=new Panel { BackColor=Theme.Card };
             r.Host.Controls.AddRange(new Control[]{r.Name,r.Count,r.Rebind,r.Keys,r.Hint});
             r.Host.Paint+=delegate(object sender,PaintEventArgs e) {
-                using(var p=new Pen(id==editingGame ? Theme.Accent : Theme.Line))
-                    e.Graphics.DrawRectangle(p,0,0,r.Host.Width-1,r.Host.Height-1);
+                var box=new Rectangle(0,0,r.Host.Width-1,r.Host.Height-1);
+                Gfx.FillRound(e.Graphics,box,10,Theme.Card,id==editingGame ? Theme.Accent : Theme.Line,1f);
             };
             rowsHost.Controls.Add(r.Host);
             return r;
@@ -161,21 +161,18 @@ namespace KPSOverlaySettings
                     KeyRow r;
                     if(!keyRows.TryGetValue(id,out r)) continue;
                     int n=r.Keys.Controls.Count, inner=Math.Max(1,width-2*pad);
-                    int available=inner-Theme.Dpi(188)-gap*2;
-                    bool inline=LinkedCount(id)>0 && available>=n*Theme.Dpi(46);
-                    int keyWidth=inline ? available : inner;
+                    int keyWidth=inner;
                     int cols=Math.Max(1,Math.Min(n,(keyWidth+gap)/Theme.Dpi(46)));
                     int keyH=Theme.Dpi(36), head=Theme.Dpi(32);
                     int keyArea=((n+cols-1)/cols)*(keyH+gap);
-                    if(inline) head=keyH;
-                    int top=inline ? pad : pad+head+gap;
+                    int top=pad+head+gap;
                     bool capturing=recording>=0 && id==editingGame;
                     r.Host.SetBounds(0,y,width,top+keyArea+pad-gap+(capturing?Theme.Dpi(25):0));
                     r.Name.AutoSize=r.Rebind.AutoSize=false;
                     r.Name.SetBounds(pad,pad,Theme.Dpi(96),head);
                     r.Count.SetBounds(r.Name.Right+gap,pad+gap,Theme.Dpi(70),head);
                     r.Rebind.SetBounds(width-pad-Theme.Dpi(92),pad,Theme.Dpi(92),head);
-                    r.Keys.SetBounds(inline ? r.Name.Right+gap : pad,top,keyWidth,keyArea);
+                    r.Keys.SetBounds(pad,top,keyWidth,keyArea);
                     for(int i=0;i<n;i++) {
                         int col=i%cols;
                         int left=col*(keyWidth+gap)/cols, right=(col+1)*(keyWidth+gap)/cols-gap;
@@ -206,7 +203,7 @@ namespace KPSOverlaySettings
                 row.Name.ForeColor=active ? Theme.AccentDark : Theme.Text;
                 row.Host.Invalidate();
                 while(row.Count.Items.Count>ManualLimit) row.Count.Items.RemoveAt(ManualLimit);
-                if(keys.Length>ManualLimit) row.Count.Items.Add(keys.Length+" 键");
+                if(keys.Length>ManualLimit) row.Count.Items.Add(string.Format(UiText.KeyCount, keys.Length));
                 row.Count.SelectedIndex=Math.Min(ManualLimit,keys.Length-1);
                 while(row.Keys.Controls.Count>keys.Length) row.Keys.Controls[row.Keys.Controls.Count-1].Dispose();
                 for(int i=0;i<keys.Length;i++) {
@@ -219,7 +216,7 @@ namespace KPSOverlaySettings
                     }
                     var key=(KeyButton)row.Keys.Controls[i];
                     key.Caption=keys[i];
-                    key.AccessibleName=row.Name.Text+" 第 "+(i+1)+" 键 "+keys[i];
+                    key.AccessibleName=string.Format(UiText.KeyAccessible, row.Name.Text, (i+1), keys[i]);
                     key.BackColor=Theme.Field; key.ForeColor=Theme.Text;
                 }
                 if(active) {
@@ -266,11 +263,11 @@ namespace KPSOverlaySettings
         void ShowCaptureStep()
         {
             PaintSelection();
-            rebindAll.Text="取消录制";
+            rebindAll.Text=UiText.CancelCapture;
             ArrangeRows();
             captureHint.Text=batchCapture
-                ? "请按下第 "+(recording+1)+" / "+bound.Count+" 个键，全部按完后自动保存。按 Esc 取消。"
-                : "请按下第 "+(recording+1)+" 列的新按键。按 Esc 取消。";
+                ? string.Format(UiText.CaptureBatch, (recording+1), bound.Count)
+                : string.Format(UiText.CaptureKey, (recording+1));
             UpdateKeyTestStatus();
         }
 
@@ -280,7 +277,7 @@ namespace KPSOverlaySettings
             batchCapture=false;
             captureDraft.Clear();
             recording=-1;
-            rebindAll.Text="重新绑定";
+            rebindAll.Text=UiText.Rebind;
             ArrangeRows();
             captureHint.Text="";
             PaintSelection();
@@ -415,12 +412,12 @@ namespace KPSOverlaySettings
                 if (KeyNames.VkFor(name) == vk) { key = name; break; }
             if (key == null && ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9'))) key = ((char)vk).ToString();
             if (key == null) key = "0x" + vk.ToString("X2");
-            if (KeyNames.VkFor(key) < 0) { captureHint.Text = "不支持此按键，请重试或按 Esc。"; return; }
+            if (KeyNames.VkFor(key) < 0) { captureHint.Text = UiText.UnsupportedKey; return; }
             // Batch input compares only the draft so swaps never conflict with the old layout.
             var used = batchCapture ? captureDraft : bound;
             for (int i=0; i<used.Count; i++) {
                 if ((batchCapture || i!=recording) && KeyNames.VkFor(used[i])==vk) {
-                    captureHint.Text=key+" 已用于第 "+(i+1)+" 列，请换一个键或按 Esc。";
+                    captureHint.Text=string.Format(UiText.DuplicateBinding, key, (i+1));
                     return;
                 }
             }

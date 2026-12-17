@@ -166,7 +166,7 @@ namespace KPSOverlaySettings
         internal void AllowFolding(bool initiallyClosed)
         {
             fold=new Button { FlatStyle=FlatStyle.Flat, BackColor=Theme.Field, ForeColor=Theme.Muted, Font=Theme.UiSmall,
-                AutoSize=false, Width=Theme.Dpi(66), Height=Theme.Dpi(24), Cursor=Cursors.Hand, AccessibleName=title+" 展开或收起" };
+                AutoSize=false, Width=Theme.Dpi(66), Height=Theme.Dpi(24), Cursor=Cursors.Hand, AccessibleName=string.Format(UiText.ToggleGroup, title) };
             fold.FlatAppearance.BorderSize=0;
             Controls.Add(fold);
             Action position=delegate { fold.Location=new Point(Width-Theme.Dpi(80),Theme.Dpi(7)); };
@@ -177,10 +177,12 @@ namespace KPSOverlaySettings
             };
             SetFolded(initiallyClosed);
         }
+        internal bool Folded { get { return folded; } }
         internal void SetFolded(bool value)
         {
+            if (fold == null) return;
             folded=value;
-            fold.Text=value?"展开  ▾":"收起  ▴";
+            fold.Text=value?UiText.Expand:UiText.Collapse;
             body.Visible=!value;
             AutoSize=!value;
             if(value) Height=Theme.Dpi(49);
@@ -297,7 +299,7 @@ namespace KPSOverlaySettings
             pair.BackColor = Color.Transparent;
             pair.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.Dpi(96)));
             pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            pair.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.Dpi(96)));
+            pair.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.Dpi(108)));
             pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
 
             Label l1 = new Label { Text = label1, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Text, Font = Theme.Ui, Margin = new Padding(0, 0, 4, 0) };
@@ -395,7 +397,7 @@ namespace KPSOverlaySettings
             swatch.BackColor = has ? v.Value : Theme.Field;
             swatch.ForeColor = has ? ColorUtil.TextOn(v.Value) : Theme.Muted;
             swatch.Font = has ? Theme.UiMono : Theme.UiSmall;
-            swatch.Text = has ? ColorUtil.Hex(v.Value) : "默认";
+            swatch.Text = has ? ColorUtil.Hex(v.Value) : UiText.Default;
             clear.Enabled = has;
             clear.ForeColor = has ? Theme.Muted : Color.FromArgb(205, 210, 222);
             if (fire && ValueChanged != null) ValueChanged(this, EventArgs.Empty);
@@ -422,7 +424,7 @@ namespace KPSOverlaySettings
         ColorPickerDialog(Color initial)
         {
             current = initial;
-            Text = "选择颜色";
+            Text = UiText.ChooseColor;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
             MaximizeBox = false;
@@ -438,7 +440,7 @@ namespace KPSOverlaySettings
             previewBox = new Panel { Location = new Point(pad, pad), Size = new Size(Theme.Dpi(54), Theme.Dpi(54)), BorderStyle = BorderStyle.FixedSingle };
             Controls.Add(previewBox);
 
-            Label hexLab = new Label { Text = "颜色代码 (Hex)", AutoSize = true, ForeColor = Theme.Muted, Font = Theme.UiSmall, Location = new Point(pad + Theme.Dpi(66), pad) };
+            Label hexLab = new Label { Text = UiText.HexCode, AutoSize = true, ForeColor = Theme.Muted, Font = Theme.UiSmall, Location = new Point(pad + Theme.Dpi(66), pad) };
             Controls.Add(hexLab);
 
             hexBox = new TextBox { Font = Theme.UiMono, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.Field, Location = new Point(pad + Theme.Dpi(66), pad + Theme.Dpi(20)), Width = Theme.Dpi(110) };
@@ -452,7 +454,7 @@ namespace KPSOverlaySettings
 
             Button sysBtn = new Button
             {
-                Text = "打开系统调色盘…",
+                Text = UiText.SystemPalette,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Theme.Field,
                 ForeColor = Theme.Text,
@@ -471,7 +473,7 @@ namespace KPSOverlaySettings
             Controls.Add(sysBtn);
 
             // 常用快捷色
-            Label qLab = new Label { Text = "常用色", AutoSize = true, ForeColor = Theme.Muted, Font = Theme.UiSmall, Location = new Point(pad, pad + Theme.Dpi(68)) };
+            Label qLab = new Label { Text = UiText.CommonColors, AutoSize = true, ForeColor = Theme.Muted, Font = Theme.UiSmall, Location = new Point(pad, pad + Theme.Dpi(68)) };
             Controls.Add(qLab);
 
             FlowLayoutPanel quickPanel = new FlowLayoutPanel { Location = new Point(pad, pad + Theme.Dpi(88)), Size = new Size(innerW, Theme.Dpi(34)), WrapContents = false };
@@ -485,7 +487,7 @@ namespace KPSOverlaySettings
             Controls.Add(quickPanel);
 
             // 我的收藏颜色（全部模板通用）
-            Label favLab = new Label { Text = "收藏的颜色（所有模板共用，左键选取，右键删除）", AutoSize = true, ForeColor = Theme.Muted, Font = Theme.UiSmall, Location = new Point(pad, pad + Theme.Dpi(130)) };
+            Label favLab = new Label { Text = UiText.FavoriteColors, AutoSize = true, ForeColor = Theme.Muted, Font = Theme.UiSmall, Location = new Point(pad, pad + Theme.Dpi(130)) };
             Controls.Add(favLab);
 
             palettePanel = new FlowLayoutPanel { Location = new Point(pad, pad + Theme.Dpi(152)), Size = new Size(innerW, Theme.Dpi(74)), WrapContents = true };
@@ -493,7 +495,7 @@ namespace KPSOverlaySettings
 
             Button addFavBtn = new Button
             {
-                Text = "＋ 收藏当前颜色",
+                Text = UiText.AddFavorite,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Theme.AccentSoft,
                 ForeColor = Theme.AccentDark,
@@ -509,14 +511,14 @@ namespace KPSOverlaySettings
                 bool exists = ColorField.SavedPalette.Exists(delegate(Color x) { return ColorUtil.Hex(x) == hex; });
                 if (exists)
                 {
-                    statusLabel.Text = hex + " 已在收藏中";
+                    statusLabel.Text = string.Format(UiText.AlreadyFavorite, hex);
                     return;
                 }
                 if (ColorField.SavedPalette.Count >= 16) ColorField.SavedPalette.RemoveAt(0);
                 ColorField.SavedPalette.Add(current);
                 ColorField.NotifyPaletteChanged();
                 RenderPalette();
-                statusLabel.Text = "已收藏 " + hex + "（所有模板通用）";
+                statusLabel.Text = string.Format(UiText.FavoriteAdded, hex);
             };
             Controls.Add(addFavBtn);
 
@@ -529,12 +531,12 @@ namespace KPSOverlaySettings
             };
             Controls.Add(statusLabel);
 
-            Button ok = new Button { Text = "确定", DialogResult = DialogResult.OK, BackColor = Theme.Accent, ForeColor = Theme.OnAccent, Font = Theme.UiBold, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
+            Button ok = new Button { Text = UiText.Accept, DialogResult = DialogResult.OK, BackColor = Theme.Accent, ForeColor = Theme.OnAccent, Font = Theme.UiBold, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
             ok.FlatAppearance.BorderSize = 0;
             ok.SetBounds(ClientSize.Width - pad - Theme.Dpi(86), ClientSize.Height - pad - Theme.Dpi(32), Theme.Dpi(86), Theme.Dpi(32));
             Controls.Add(ok);
 
-            Button cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, BackColor = Theme.Card, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
+            Button cancel = new Button { Text = UiText.Cancel, DialogResult = DialogResult.Cancel, BackColor = Theme.Card, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
             cancel.FlatAppearance.BorderColor = Theme.Line;
             cancel.SetBounds(ClientSize.Width - pad - Theme.Dpi(180), ClientSize.Height - pad - Theme.Dpi(32), Theme.Dpi(86), Theme.Dpi(32));
             Controls.Add(cancel);
@@ -570,7 +572,7 @@ namespace KPSOverlaySettings
             {
                 palettePanel.Controls.Add(new Label
                 {
-                    Text = "暂无收藏颜色，点下方「＋ 收藏当前颜色」即可添加。",
+                    Text = UiText.NoFavorites,
                     AutoSize = true,
                     ForeColor = Theme.Muted,
                     Font = Theme.UiSmall,
@@ -590,7 +592,7 @@ namespace KPSOverlaySettings
                         ColorField.SavedPalette.RemoveAt(idx);
                         ColorField.NotifyPaletteChanged();
                         RenderPalette();
-                        statusLabel.Text = "已移除收藏颜色";
+                        statusLabel.Text = UiText.FavoriteRemoved;
                     }
                     else if (e.Button == MouseButtons.Left)
                     {
@@ -648,11 +650,11 @@ namespace KPSOverlaySettings
                 p.box = new TextBox { Text = initial, Font = Theme.UiMono, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.Field };
                 p.box.SetBounds(16, 40, 308, 26);
                 p.Controls.Add(p.box);
-                Button ok = new Button { Text = "确定", DialogResult = DialogResult.OK, BackColor = Theme.Accent, ForeColor = Theme.OnAccent, FlatStyle = FlatStyle.Flat };
+                Button ok = new Button { Text = UiText.Accept, DialogResult = DialogResult.OK, BackColor = Theme.Accent, ForeColor = Theme.OnAccent, FlatStyle = FlatStyle.Flat };
                 ok.FlatAppearance.BorderSize = 0;
                 ok.SetBounds(244, 84, 80, 30);
                 p.Controls.Add(ok);
-                Button cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, FlatStyle = FlatStyle.Flat };
+                Button cancel = new Button { Text = UiText.Cancel, DialogResult = DialogResult.Cancel, FlatStyle = FlatStyle.Flat };
                 cancel.FlatAppearance.BorderColor = Theme.Line;
                 cancel.SetBounds(156, 84, 80, 30);
                 p.Controls.Add(cancel);
@@ -666,6 +668,7 @@ namespace KPSOverlaySettings
     sealed class TopTabButton : Button
     {
         bool active;
+        bool compact;
         public bool Active
         {
             get { return active; }
@@ -674,9 +677,26 @@ namespace KPSOverlaySettings
                 active = value;
                 BackColor = value ? Theme.Card : Theme.Bg;
                 ForeColor = value ? Theme.AccentDark : Theme.Muted;
-                Font = value ? Theme.UiBold : Theme.Ui;
+                UpdateFont();
                 Invalidate();
             }
+        }
+
+        public bool Compact
+        {
+            get { return compact; }
+            set
+            {
+                if (compact == value) return;
+                compact = value;
+                UpdateFont();
+                Invalidate();
+            }
+        }
+
+        void UpdateFont()
+        {
+            Font = compact ? (active ? Theme.UiSmallBold : Theme.UiSmall) : (active ? Theme.UiBold : Theme.Ui);
         }
 
         public TopTabButton(string text)
@@ -700,11 +720,141 @@ namespace KPSOverlaySettings
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            base.OnPaint(e);
+            using (SolidBrush bg = new SolidBrush(BackColor))
+                e.Graphics.FillRectangle(bg, ClientRectangle);
+            const TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix |
+                TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.EndEllipsis;
+            Rectangle textRect = new Rectangle(2, 0, Math.Max(1, Width - 4), Math.Max(1, Height - 3));
+            TextRenderer.DrawText(e.Graphics, Text, Font, textRect, ForeColor, flags);
             if (active)
             {
                 using (SolidBrush b = new SolidBrush(Theme.Accent))
-                    e.Graphics.FillRectangle(b, new Rectangle(8, Height - 3, Width - 16, 3));
+                    e.Graphics.FillRectangle(b, new Rectangle(8, Height - 3, Math.Max(1, Width - 16), 3));
+            }
+        }
+    }
+
+    sealed class TemplatePickerDialog : Form
+    {
+        readonly CheckedListBox list;
+        readonly Button okBtn;
+
+        TemplatePickerDialog(string sourceName, System.Collections.Generic.IList<string> candidates)
+        {
+            Text = UiText.CopyTargetTitle;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterParent;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            BackColor = Theme.Card;
+            Font = Theme.Ui;
+            ClientSize = new Size(Theme.Dpi(380), Theme.Dpi(330));
+
+            int pad = Theme.Dpi(16);
+            int innerW = ClientSize.Width - pad * 2;
+
+            Label hint = new Label
+            {
+                Text = string.Format(UiText.CopyTargetHint, sourceName),
+                Location = new Point(pad, pad),
+                Size = new Size(innerW, Theme.Dpi(40)),
+                ForeColor = Theme.Text,
+                Font = Theme.Ui
+            };
+            Controls.Add(hint);
+
+            list = new CheckedListBox
+            {
+                Location = new Point(pad, pad + Theme.Dpi(46)),
+                Size = new Size(innerW, Theme.Dpi(188)),
+                CheckOnClick = true,
+                BorderStyle = BorderStyle.FixedSingle,
+                BackColor = Theme.Field,
+                ForeColor = Theme.Text,
+                Font = Theme.Ui
+            };
+            foreach (string name in candidates) list.Items.Add(name, false);
+            Controls.Add(list);
+
+            int btnY = ClientSize.Height - pad - Theme.Dpi(32);
+            Button allBtn = new Button
+            {
+                Text = UiText.SelectAll,
+                Location = new Point(pad, btnY),
+                Size = new Size(Theme.Dpi(64), Theme.Dpi(30)),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Theme.Field,
+                ForeColor = Theme.Text,
+                Cursor = Cursors.Hand
+            };
+            allBtn.FlatAppearance.BorderColor = Theme.Line;
+            allBtn.Click += delegate { for (int i = 0; i < list.Items.Count; i++) list.SetItemChecked(i, true); };
+            Controls.Add(allBtn);
+
+            Button noneBtn = new Button
+            {
+                Text = UiText.ClearSelection,
+                Location = new Point(pad + Theme.Dpi(72), btnY),
+                Size = new Size(Theme.Dpi(82), Theme.Dpi(30)),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Theme.Field,
+                ForeColor = Theme.Text,
+                Cursor = Cursors.Hand
+            };
+            noneBtn.FlatAppearance.BorderColor = Theme.Line;
+            noneBtn.Click += delegate { for (int i = 0; i < list.Items.Count; i++) list.SetItemChecked(i, false); };
+            Controls.Add(noneBtn);
+
+            okBtn = new Button
+            {
+                Text = UiText.Accept,
+                Location = new Point(ClientSize.Width - pad - Theme.Dpi(148), btnY),
+                Size = new Size(Theme.Dpi(70), Theme.Dpi(30)),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Theme.Accent,
+                ForeColor = Theme.OnAccent,
+                Cursor = Cursors.Hand
+            };
+            okBtn.FlatAppearance.BorderSize = 0;
+            okBtn.Click += delegate
+            {
+                if (list.CheckedItems.Count == 0)
+                {
+                    MessageBox.Show(this, UiText.SelectAtLeastOneTemplate, UiText.DialogTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                DialogResult = DialogResult.OK;
+                Close();
+            };
+            Controls.Add(okBtn);
+
+            Button cancelBtn = new Button
+            {
+                Text = UiText.Cancel,
+                DialogResult = DialogResult.Cancel,
+                Location = new Point(ClientSize.Width - pad - Theme.Dpi(70), btnY),
+                Size = new Size(Theme.Dpi(70), Theme.Dpi(30)),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Theme.Field,
+                ForeColor = Theme.Text,
+                Cursor = Cursors.Hand
+            };
+            cancelBtn.FlatAppearance.BorderColor = Theme.Line;
+            Controls.Add(cancelBtn);
+
+            AcceptButton = okBtn;
+            CancelButton = cancelBtn;
+        }
+
+        public static System.Collections.Generic.List<string> Pick(IWin32Window owner, string sourceName, System.Collections.Generic.IList<string> candidates)
+        {
+            using (TemplatePickerDialog dlg = new TemplatePickerDialog(sourceName, candidates))
+            {
+                if (dlg.ShowDialog(owner) != DialogResult.OK) return null;
+                var selected = new System.Collections.Generic.List<string>();
+                foreach (object item in dlg.list.CheckedItems) selected.Add(item.ToString());
+                return selected;
             }
         }
     }

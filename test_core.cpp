@@ -54,13 +54,13 @@ int main() {
   proc(nullptr, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&notify));
   assert(configVersion == versionBeforeSave);
   reloadBindings(false);
-  assert(session == 1 && peak == 1 && seq == 1 && down == heldBeforeSave);
+  assert(runAvg.session == 1 && runPeak == 1 && seq == 1 && down == heldBeforeSave);
   assert(counts[0] == 1 && events.size() == 1 && vkFor(" D ") == 'D');
   keyEvent('D', false);
   onTosu(true, "4k", true, true);
   keyEvent('F', true);
   keyEvent('J', true);
-  assert(peak == 2 && total == 2);
+  assert(runPeak == 2 && total == 2);
   down[1] = clockms() - 42; // Deterministic lower bound without sleeping.
   keyEvent('F', false);
   assert(holdCount == 1 && lastHoldMs >= 42 && holdSumMs == lastHoldMs);
@@ -78,7 +78,7 @@ int main() {
   keyEvent('J', false);
   assert(seq == oldSeq+1 && events.back().pressed == 0 && holdCount == 1);
   assert(lastHoldMs >= 100 && J::parse(snapshot()).at("avgHoldMs") == lastHoldMs);
-  assert(peak == 0 && total == 2);
+  assert(runPeak == 0 && total == 2);
   onTosu(true, "4k", false, false);
   keyEvent('K', true);
   assert(total == 2);
@@ -109,7 +109,7 @@ int main() {
   assert(total == 4 && dailyCounts == expected && offlineCount);
   std::ofstream("stats.json") << R"({"total":42})";
   load();
-  assert(total == 42 && dailyCounts.empty() && offlineCount);
+  assert(total == 42 && dailyCounts.empty() && offlineCount && dailyPeak == 0);
   offlineCount=false; dirty=true; assert(saveStats());
   load(); assert(!offlineCount);
   std::ofstream("stats.json") << R"({"total":"7","daily":{"2024-02-29":"11","2025-02-29":1,"2025-05-01":-1,"2025-05-02":"18446744073709551616"}})";
@@ -130,7 +130,7 @@ int main() {
   assert(down[1] && down[3]);
   reconcileHeldKeys(clockms(), onlyJ);
   assert(!down[1] && down[3] && recoveredReleases == 1);
-  assert(session == 1 && counts[1] == 0 && counts[3] == 1 && holdCount == 0);
+  assert(runAvg.session == 1 && counts[1] == 0 && counts[3] == 1 && holdCount == 0);
   // Even a long hold, repeat packets and a transient false up are harmless.
   down[3] = clockms() - 30000;
   for (int i = 0; i < 200; ++i) {
@@ -155,7 +155,7 @@ int main() {
   assert(holdCount == 1 && lastHoldMs == holdBefore && recoveredReleases == 2);
   keyEvent('K', true);
   keyEvent('K', false);
-  assert(!anyTrackedKeyDown() && session == 3 && counts[4] == 2 && total == totalBefore + 1);
+  assert(!anyTrackedKeyDown() && runAvg.session == 3 && counts[4] == 2 && total == totalBefore + 1);
   assert(seq == seqBefore + 3 && holdCount == 2);
   // Switch modes with a pending recovery, then retry on the new binding.
   keyEvent('D', true);
@@ -235,20 +235,20 @@ int main() {
   onTosu(true, "std", false, false);
   onTosu(true, "4k", false, false);
   onTosu(true, "7k", false, false);
-  assert(mode == "6k" && !playing && epoch == resultEpoch && session == 1 && peak == 1);
+  assert(mode == "6k" && !playing && epoch == resultEpoch && runAvg.session == 1 && runPeak == 1);
   assert(J::parse(snapshot()).at("mode") == "6k");
   reloadBindings(false);
   assert(mode == "6k" && manualMode == "4k" && epoch == resultEpoch);
   keyEvent('D', true);
   keyEvent('D', false);
-  assert(total == resultTotal && session == 1);
+  assert(total == resultTotal && runAvg.session == 1);
   onTosu(false, "", false, false);
   reloadBindings(false);
   assert(mode == "6k" && !online);
   onTosu(true, "std", false, false);
   assert(mode == "6k" && online);
   onTosu(true, "4k", true, true);
-  assert(mode == "4k" && playing && down.size() == 4 && session == 0);
+  assert(mode == "4k" && playing && down.size() == 4 && runAvg.session == 0);
   onTosu(true, "7k", false, false);
   assert(mode == "4k");
   onTosu(true, "7k", true, false);
@@ -334,5 +334,59 @@ int main() {
   assert(displayTotal()==179);
   assert(saveStats()); load();
   assert(displayTotal()==0 && offlineCount && total==lifetime+181);
+
+  // Two taps over 500ms, a retry and 4500ms idle, then one tap over 1000ms.
+  advanceGameDate("2000-01-01");
+  const U startMs = clockms() - 10000;
+  keyEvent('D', true, startMs);
+  keyEvent('F', true, startMs + 100);
+  keyEvent('D', false, startMs + 200);
+  keyEvent('F', false, startMs + 500);
+  assert(avgMode == AvgMode::RunActive && peakReset == ResetPeriod::Run);
+  assert(J::parse(snapshot()).at("avg") == 4.0);
+  resetRunStats();
+  auto cleared = J::parse(snapshot());
+  assert(cleared.at("session") == 0 && cleared.at("elapsedMs") == 0 && cleared.at("avgHoldMs") == 0);
+  assert(runPeak == 0 && startupPeak == 2 && dailyPeak == 2);
+  keyEvent('D', true, startMs + 5000);
+  keyEvent('D', false, startMs + 6000);
+  auto rules = [&](const char *avg, const char *peak) {
+    cfg["stats"]["avgMode"] = avg;
+    cfg["stats"]["peakReset"] = peak;
+    std::ofstream("config.json") << cfg;
+    reloadBindings(false);
+    return J::parse(snapshot());
+  };
+  auto frame = rules("run_active", "run");
+  assert(frame.at("avg") == 1.0 && frame.at("peak") == 1);
+  frame = rules("startup_active", "startup");
+  assert(frame.at("avg") == 2.0 && frame.at("peak") == 2);
+  assert(frame.at("session") == 1 && frame.at("elapsedMs") == 1000);
+  assert(frame.at("avgHoldMs") == 1000);
+  auto &stats = cfg["stats"];
+  stats["sessionReset"] = stats["elapsedReset"] = stats["holdReset"] = "startup";
+  frame = rules("run_active", "run");
+  assert(frame.at("session") == 3 && frame.at("elapsedMs") == 1500);
+  assert(frame.at("avgHoldMs") == 533 && frame.at("avg") == 1.0);
+  stats["sessionReset"] = "daily";
+  stats["elapsedReset"] = stats["holdReset"] = "run";
+  frame = rules("startup_total", "daily");
+  assert(frame.at("session") == dayTotal && dayTotal == 3);
+  assert(frame.at("elapsedMs") == 1000 && frame.at("avgHoldMs") == 1000);
+  assert(frame.at("avg") == computeAvg(frame.at("now").get<U>() - startMs, 3));
+  assert(frame.at("peak") == 2);
+  advanceGameDate("2099-01-01");
+  assert(J::parse(snapshot()).at("session") == 0);
+  assert(J::parse(snapshot()).at("peak") == 0 && startupPeak == 2 && runPeak == 1);
+  keyEvent('D', true); keyEvent('D', false);
+  assert(saveStats());
+  load();
+  assert(J::parse(snapshot()).at("peak") == 1 && startupPeak == 0 && !startupAvg.session);
+  assert(rules("startup_active", "startup").at("peak") == 0);
+  std::ifstream("stats.json") >> v;
+  v["gameDate"] = "2000-01-01";
+  std::ofstream("stats.json") << v;
+  load();
+  assert(dailyPeak == 0);
   return 0;
 }

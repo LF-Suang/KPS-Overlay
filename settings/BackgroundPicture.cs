@@ -23,10 +23,10 @@ namespace KPSOverlaySettings
         }
         internal static string Choose(IWin32Window parent)
         {
-            using(var picker=new OpenFileDialog { Title="选择背景图片",Filter="图片文件|*.png;*.jpg;*.jpeg;*.bmp",CheckFileExists=true }) {
+            using(var picker=new OpenFileDialog { Title=UiText.PickBackground,Filter=UiText.ImageFilter,CheckFileExists=true }) {
                 if(picker.ShowDialog(parent)!=DialogResult.OK) return null;
                 try { using(Load(picker.FileName)) return picker.FileName; }
-                catch(Exception) { MessageBox.Show(parent,"无法打开图片，请选择有效的 PNG、JPEG 或 BMP 文件。","背景图片"); return null; }
+                catch(Exception) { MessageBox.Show(parent,UiText.InvalidImage,UiText.BackgroundImage); return null; }
             }
         }
         internal bool SetSource(string path)

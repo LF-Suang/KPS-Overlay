@@ -37,19 +37,19 @@ namespace KPSOverlaySettings
         {
             if(!root.Has("gameBindings")) return;
             var map=root.Get("gameBindings") as JMap;
-            if(map==null) { result.Errors.Add("模式绑定格式错误。"); return; }
+            if(map==null) { result.Errors.Add(UiText.InvalidBindings); return; }
             foreach(string id in map.Order) {
                 var r=map.Get(id) as JMap;
                 string owner=r==null ? null : r.Str("template",null);
                 if(!Games.Contains(id) || owner==null || (owner!="" && !ConfigStore.Modes(root).Has(owner))) {
-                    result.Errors.Add(id+" 的模板无效。"); continue;
+                    result.Errors.Add(string.Format(UiText.InvalidRoute, id)); continue;
                 }
                 var keys=r.Get("keys") as object[];
-                if(keys==null || keys.Length==0) { result.Errors.Add(id+" 没有按键。"); continue; }
+                if(keys==null || keys.Length==0) { result.Errors.Add(string.Format(UiText.RouteEmpty, id)); continue; }
                 var seen=new HashSet<int>();
                 foreach(object key in keys) {
                     int vk=KeyNames.VkFor(key as string ?? "");
-                    if(vk<0 || !seen.Add(vk)) result.Errors.Add(id+" 含有未知或重复按键。");
+                    if(vk<0 || !seen.Add(vk)) result.Errors.Add(string.Format(UiText.RouteKeysInvalid, id));
                 }
             }
         }
@@ -75,12 +75,12 @@ namespace KPSOverlaySettings
         {
             if(gameChecks[id].Enabled) return null;
             string owner=GameOwner(id);
-            return String.IsNullOrEmpty(owner) ? null : FormatModeName(id)+" 已绑定「"+owner+"」。请先在该模板取消勾选。";
+            return String.IsNullOrEmpty(owner) ? null : string.Format(UiText.RouteOccupied, FormatModeName(id), owner);
         }
 
         SectionCard BuildRouteCard()
         {
-            var card=new SectionCard("适用模式（可多选）");
+            var card=new SectionCard(UiText.ApplicableModes);
             var row=new TableLayoutPanel { AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=3,RowCount=7 };
             for(int i=0;i<3;i++) row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/3));
             for(int i=0;i<7;i++) row.RowStyles.Add(new RowStyle(SizeType.Absolute,Theme.Dpi(25)));
@@ -123,7 +123,7 @@ namespace KPSOverlaySettings
                 var box=gameChecks[id];
                 box.Checked=mine;
                 box.Enabled=currentMode!=null && (owner=="" || mine);
-                string label=id.EndsWith("k") ? id.ToUpperInvariant() : id=="std"?"osu!":id=="taiko"?"Taiko":"Catch";
+                string label=id.EndsWith("k") ? id.ToUpperInvariant() : id=="std"?UiText.StandardShort:id=="taiko"?UiText.TaikoShort:UiText.CatchShort;
                 box.Text=label+(box.Enabled ? "" : " · "+owner);
                 box.ForeColor=!box.Enabled ? Theme.Muted : mine ? Theme.AccentDark : Theme.Text;
                 if(mine) assigned.Add(id);

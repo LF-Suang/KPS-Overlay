@@ -59,7 +59,7 @@ namespace KPSOverlaySettings
         }
         public static void Export(string filename, IEnumerable<KeyValuePair<DateTime,long>> rows) {
             using (var w = new StreamWriter(filename, false, new UTF8Encoding(true))) {
-                w.WriteLine("日期,按下总数");
+                w.WriteLine(UiText.CsvHeader);
                 foreach (var row in Details(rows)) w.WriteLine(DateKey(row.Key) + "," + row.Value.ToString(Inv));
             }
         }

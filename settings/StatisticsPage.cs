@@ -8,8 +8,15 @@ namespace KPSOverlaySettings
     partial class MainForm
     {
         Action statsVisibility;
+        SectionCard statsGeoCard, statsGraphCard, statsItemsCard, statsTiersCard, statsStyleCard;
         static readonly string[] totalPeriods = { "daily", "startup", "run", "never" };
-        ComboBox totalReset;
+        static readonly string[] avgModes = { "run_active", "startup_active", "startup_total" };
+        static readonly string[] resetPeriods = { "run", "startup", "daily" };
+        static readonly string[] activePeriods = { "run", "startup" };
+        ComboBox totalReset, avgModeBox, peakResetBox;
+        ComboBox sessionResetBox, elapsedResetBox, holdResetBox;
+        Panel ruleRow;
+        Dictionary<string, ComboBox> ruleBoxes;
         CheckBox tierEnabled;
 
 
@@ -19,49 +26,49 @@ namespace KPSOverlaySettings
         CheckBox statsGraph, statsKeys;
         NumericUpDown graphSeconds, graphHeight;
         NumericUpDown stWNum, stHNum, stFontNum, itemGap, strokeWidth;
-        TextBox fontFamily, itemLabel;
+        TextBox itemLabel;
         ColorField stColorF, stAccentF, stBgF, strokeColorF, itemColor;
         ListBox itemList;
         List<JMap> itemRows = new List<JMap>();
         ListBox kpsTierList;
         List<JMap> kpsTierRows = new List<JMap>();
-        NumericUpDown kpsTierMin;
+        NumericUpDown kpsTierMin, kpsTierMax;
+        CheckBox kpsTierNoMax;
         ColorField kpsTierColor;
         bool syncingItem, statsReady;
 
         // Page 2: KPS 与统计
         void BuildPageStats(Panel page)
         {
-            SectionCard cardMain = new SectionCard("显示内容");
-            statsVisible = MakeCheck("在 OBS 中显示 KPS 统计");
-            bgBox = MakeCheck("显示统计栏背景");
-            statsVisible.CheckedChanged += StatsChanged;
-            bgBox.CheckedChanged += StatsChanged;
-            statsLayoutBox = MakeCombo("横向单行", "纵向多行");
+            SectionCard cardMain = new SectionCard(UiText.DisplayContent);
+            statsVisible = MakeCheck(UiText.ObsShowStats);
+            bgBox = MakeCheck(UiText.StatsBackground);
+            statsLayoutBox = MakeCombo(UiText.Horizontal, UiText.Vertical);
             statsLayoutBox.SelectedIndexChanged += StatsChanged;
-            statsAlign = MakeCombo("靠左", "居中", "靠右");
+            statsAlign = MakeCombo(UiText.Left, UiText.Center, UiText.Right);
             statsAlign.SelectedIndexChanged += StatsChanged;
-            cardMain.AddWide(statsVisible); cardMain.AddWide(bgBox,0);
-            var geometry=new SectionCard("尺寸与布局");
-
-            statsGraph = MakeCheck("显示实时 KPS 曲线");
-            statsKeys = MakeCheck("在统计栏中显示按键框");
-            statsGraph.CheckedChanged += StatsChanged;
+            statsGraph = MakeCheck(UiText.LiveGraph);
+            statsKeys = MakeCheck(UiText.StatsKeys);
+            tierEnabled = MakeCheck(UiText.AutoColor);
+            statsVisible.CheckedChanged += delegate { if (!loading && statsVisibility != null) statsVisibility(); StatsChanged(null, EventArgs.Empty); };
+            bgBox.CheckedChanged += StatsChanged;
             statsKeys.CheckedChanged += StatsChanged;
-            graphSeconds = MakeNum(15, 600, 0);
-            graphHeight = MakeNum(28, 200, 0);
+            statsGraph.CheckedChanged += delegate { if (!loading && statsVisibility != null) statsVisibility(); StatsChanged(null, EventArgs.Empty); };
+            cardMain.AddWide(statsVisible);
+            cardMain.AddWide(bgBox, 0);
             cardMain.AddWide(statsKeys, 0);
             cardMain.AddWide(statsGraph, 0);
-            cardMain.AddPair("显示秒数", graphSeconds, "曲线高度", graphHeight);
-            totalReset=MakeCombo("每天零点清零", "每次启动软件时清零", "每局开始时清零（包括重开谱面）", "不自动清零");
-            totalReset.SelectedIndexChanged+=StatsChanged;
-            cardMain.AddRow("累计按键次数",totalReset);
-            cardMain.AddWide(new Label { AutoSize=true, Font=Theme.UiSmall, ForeColor=Theme.Muted,
-                Text="此设置同时用于 OBS 和悬浮窗。清零不会删除历史统计。" },0);
-            tips.SetToolTip(graphSeconds,"选择曲线要显示最近多少秒的 KPS。");
-            tips.SetToolTip(graphHeight,"设置曲线在统计栏中占用的高度，单位为像素。");
+            cardMain.AddWide(tierEnabled, 0);
 
-            SectionCard cardItems = new SectionCard("统计项目");
+            var geometry = statsGeoCard = new SectionCard(UiText.Dimensions);
+            var cardGraph = statsGraphCard = new SectionCard(UiText.GraphSettings);
+            graphSeconds = MakeNum(15, 600, 0);
+            graphHeight = MakeNum(28, 200, 0);
+            cardGraph.AddPair(UiText.GraphSeconds, graphSeconds, UiText.GraphHeight, graphHeight);
+            tips.SetToolTip(graphSeconds, UiText.DurationTip);
+            tips.SetToolTip(graphHeight, UiText.GraphHeightTip);
+
+            SectionCard cardItems = statsItemsCard = new SectionCard(UiText.StatItems);
             itemList = new ListBox
             {
                 Height = 140,
@@ -75,7 +82,7 @@ namespace KPSOverlaySettings
             cardItems.AddWide(itemList, 0);
 
             FlowLayoutPanel itemOps = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty };
-            Button upBtn = SoftButton("↑ 上移"), downBtn = SoftButton("↓ 下移"), delBtn = SoftButton("删除");
+            Button upBtn = SoftButton(UiText.MoveUp), downBtn = SoftButton(UiText.MoveDown), delBtn = SoftButton(UiText.Delete);
             upBtn.Click += delegate { MoveItem(-1); };
             downBtn.Click += delegate { MoveItem(1); };
             delBtn.Click += delegate
@@ -86,7 +93,7 @@ namespace KPSOverlaySettings
             newTypeBox = new FieldCombo { DropDownStyle = ComboBoxStyle.DropDownList, Width = Theme.Dpi(142), Font = Theme.Ui, Margin = new Padding(10, 3, 4, 0) };
             foreach (string t in StatsLook.Types) newTypeBox.Items.Add(StatsLook.TypeTitle(t));
             newTypeBox.SelectedIndex = 0;
-            Button addItemBtn = PrimaryButton("＋ 添加");
+            Button addItemBtn = PrimaryButton(UiText.Add);
             addItemBtn.Click += delegate
             {
                 string type = StatsLook.Types[Math.Max(0, newTypeBox.SelectedIndex)];
@@ -96,11 +103,11 @@ namespace KPSOverlaySettings
             itemOps.Controls.AddRange(new Control[] { upBtn, downBtn, delBtn, InputFrame.Wrap(newTypeBox), addItemBtn });
             cardItems.AddWide(itemOps, 6);
 
-            itemEnabled = MakeCheck("显示选中的统计项");
-            itemThousands = MakeCheck("每三位加一个逗号");
-            tips.SetToolTip(itemThousands, "大数字自动加逗号，如 1,234");
+            itemEnabled = MakeCheck(UiText.ShowItem);
+            itemThousands = MakeCheck(UiText.Thousands);
+            tips.SetToolTip(itemThousands, UiText.ThousandsTip);
             itemLabel = MakeText();
-            itemLabelPosBox = MakeCombo("标签在前（如 KPS 12）", "标签在后（如 12 KPS）");
+            itemLabelPosBox = MakeCombo(UiText.Prefix, UiText.Suffix);
             itemColor = new ColorField();
             itemEnabled.CheckedChanged += delegate { EditStatItem("enabled"); };
             itemThousands.CheckedChanged += delegate { EditStatItem("thousands"); };
@@ -108,37 +115,58 @@ namespace KPSOverlaySettings
             itemLabelPosBox.SelectedIndexChanged += delegate { EditStatItem("labelPos"); };
             itemColor.ValueChanged += delegate { EditStatItem("color"); };
             var itemFlags=Flow(); itemFlags.WrapContents=true; itemFlags.Controls.AddRange(new Control[]{itemEnabled,itemThousands}); cardItems.AddWide(itemFlags);
-            cardItems.AddRow("自定义标签", itemLabel, "可留空");
-            cardItems.AddRow("标签位置", itemLabelPosBox, "");
-            cardItems.AddRow("文字颜色", itemColor);
+            cardItems.AddRow(UiText.CustomLabel, itemLabel, UiText.Optional);
+            cardItems.AddRow(UiText.LabelPosition, itemLabelPosBox, "");
+            cardItems.AddRow(UiText.TextColor, itemColor);
 
-            SectionCard cardStyle = new SectionCard("统计文字的字体、颜色和描边");
+            totalReset = MakeCombo(UiText.ResetDaily, UiText.ResetOnStart, UiText.ResetOnPlay, UiText.NeverReset);
+            avgModeBox = MakeCombo(UiText.AvgRunActive, UiText.AvgStartupActive, UiText.AvgStartupTotal);
+            peakResetBox = MakeCombo(UiText.PeakResetRun, UiText.PeakResetStartup, UiText.PeakResetDaily);
+            sessionResetBox = MakeCombo(UiText.PeakResetRun, UiText.PeakResetStartup, UiText.PeakResetDaily);
+            elapsedResetBox = MakeCombo(UiText.PeakResetRun, UiText.PeakResetStartup);
+            holdResetBox = MakeCombo(UiText.PeakResetRun, UiText.PeakResetStartup);
+            ruleBoxes = new Dictionary<string, ComboBox> {
+                { "total", totalReset }, { "avg", avgModeBox }, { "peak", peakResetBox },
+                { "session", sessionResetBox }, { "elapsed", elapsedResetBox }, { "hold", holdResetBox }
+            };
+            ruleRow = new Panel { Visible = false, BackColor = Color.Transparent };
+            foreach (ComboBox box in ruleBoxes.Values)
+            {
+                box.SelectedIndexChanged += StatsChanged;
+                Control frame = InputFrame.Wrap(box);
+                ruleRow.Height = frame.Height;
+                frame.Dock = DockStyle.Fill;
+                frame.Visible = false;
+                ruleRow.Controls.Add(frame);
+            }
+            ruleRow.Controls.Add(new Label {
+                Text = UiText.StatRule, Dock = DockStyle.Left, Width = Theme.Dpi(96),
+                TextAlign = ContentAlignment.MiddleLeft, Font = Theme.Ui, ForeColor = Theme.Text
+            });
+            cardItems.AddWide(ruleRow, 0);
+
+            SectionCard cardStyle = statsStyleCard = new SectionCard(UiText.StatsStyle);
             stWNum = MakeNum(120, 1200, 0);
             stHNum = MakeNum(24, 800, 0);
             stFontNum = MakeNum(0.5m, 3m, 2);
             itemGap = MakeNum(0, 1000, 1);
-            fontFamily = MakeText();
-            fontFamily.TextChanged += StatsChanged;
-            statsWeight = MakeCombo("加粗", "常规");
+            statsWeight = MakeCombo(UiText.Bold, UiText.Regular);
             statsWeight.SelectedIndexChanged += StatsChanged;
             strokeWidth = MakeNum(0, 6, 1);
             strokeColorF = MakeColor();
             stColorF = MakeColor();
             stAccentF = MakeColor();
             stBgF = MakeColor();
-            geometry.AddPair("统计栏宽度", stWNum, "统计栏高度", stHNum);
-            geometry.AddPair("字号缩放倍数", stFontNum, "项目间距", itemGap);
-            geometry.AddPair("排列方向", statsLayoutBox, "文字对齐", statsAlign);
+            geometry.AddPair(UiText.StatsWidth, stWNum, UiText.StatsHeight, stHNum);
+            geometry.AddPair(UiText.FontScale, stFontNum, UiText.ItemGap, itemGap);
+            geometry.AddPair(UiText.Orientation, statsLayoutBox, UiText.TextAlign, statsAlign);
 
-            cardStyle.AddPair("字体名称", fontFamily, "文字粗细", statsWeight);
-            cardStyle.AddRow("描边宽度", strokeWidth, "px");
-            cardStyle.AddRow("描边颜色", strokeColorF, "");
-            cardStyle.AddRow("默认文字颜色", stColorF, "");
-            cardStyle.AddRow("KPS 强调色", stAccentF, "");
-            cardStyle.AddRow("背景颜色", stBgF, "");
+            cardStyle.AddRow(UiText.FontWeight, statsWeight, "");
+            cardStyle.AddPair(UiText.StrokeWidth, strokeWidth, UiText.StrokeColor, strokeColorF);
+            cardStyle.AddPair(UiText.DefaultTextColor, stColorF, UiText.KpsAccent, stAccentF);
+            cardStyle.AddRow(UiText.BackgroundColor, stBgF, "");
 
-            SectionCard cardTiers = new SectionCard("KPS 分段配色");
-            tierEnabled=MakeCheck("根据 KPS 数值自动切换颜色"); cardTiers.AddWide(tierEnabled);
+            SectionCard cardTiers = statsTiersCard = new SectionCard(UiText.ColorTiers);
             kpsTierList = new ListBox
             {
                 Height = Theme.Dpi(122),
@@ -158,25 +186,49 @@ namespace KPSOverlaySettings
                 TextRenderer.DrawText(e.Graphics,kpsTierList.Items[e.Index].ToString(),selected?Theme.UiBold:Theme.Ui,rect,
                     selected?Theme.AccentDark:Theme.Text,TextFormatFlags.VerticalCenter|TextFormatFlags.Left);
             };
+            bool settingRange=false, maxEdited=false;
             kpsTierList.SelectedIndexChanged += delegate
             {
                 int idx = kpsTierList.SelectedIndex;
+                maxEdited=false;
                 if (idx >= 0 && idx < kpsTierRows.Count)
                 {
-                    kpsTierMin.Value = (decimal)ClampD(kpsTierRows[idx].Num("min", 0), 0, 999);
+                    settingRange=true;
+                    int min=(int)ClampD(kpsTierRows[idx].Num("min", 0), 0, 999);
+                    bool inf=TierIsInfinite(idx);
+                    kpsTierMin.Value = min;
+                    kpsTierNoMax.Checked = inf;
+                    kpsTierMax.Enabled = !inf;
+                    kpsTierMax.Value = inf ? Math.Min(999, min + 5) : (decimal)ClampD(TierEffectiveMax(idx), 0, 999);
+                    settingRange=false;
                     SetColorField(kpsTierColor, kpsTierRows[idx].Get("color"));
                 }
             };
             cardTiers.AddWide(kpsTierList, 0);
             kpsTierMin = MakeNum(0, 999, 0,false);
+            kpsTierMax = MakeNum(0, 999, 0,false);
+            kpsTierMax.Value=5;
+            kpsTierNoMax = MakeCheck(UiText.TierInfinite);
+            kpsTierNoMax.CheckedChanged += delegate {
+                kpsTierMax.Enabled = !kpsTierNoMax.Checked;
+                if(!settingRange) maxEdited=true;
+            };
+            kpsTierMax.ValueChanged+=delegate { if(!settingRange) maxEdited=true; };
+            kpsTierMin.ValueChanged+=delegate {
+                if(settingRange || maxEdited || kpsTierNoMax.Checked) return;
+                settingRange=true;
+                kpsTierMax.Value=Math.Min(999,kpsTierMin.Value+5);
+                settingRange=false;
+            };
             kpsTierColor = new ColorField();
-            cardTiers.AddRow("KPS 达到", kpsTierMin);
-            cardTiers.AddRow("使用颜色", kpsTierColor, "");
+            cardTiers.AddPair(UiText.ThresholdMin, kpsTierMin, UiText.ThresholdMax, kpsTierMax);
+            cardTiers.AddWide(kpsTierNoMax, 0);
+            cardTiers.AddRow(UiText.TierColor, kpsTierColor);
             FlowLayoutPanel tierOps = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty };
-            Button addTierBtn = PrimaryButton("保存这条规则");
-            Button delTierBtn = SoftButton("删除选中规则");
-            Button presetTierBtn = SoftButton("恢复默认配色");
-            Button clearTierBtn = SoftButton("清空规则");
+            Button addTierBtn = PrimaryButton(UiText.SaveRule);
+            Button delTierBtn = SoftButton(UiText.DeleteRule);
+            Button presetTierBtn = SoftButton(UiText.ResetRules);
+            Button clearTierBtn = SoftButton(UiText.ClearRules);
             addTierBtn.Click += delegate
             {
                 double minVal = (double)kpsTierMin.Value;
@@ -184,6 +236,8 @@ namespace KPSOverlaySettings
                 JMap existing = kpsTierRows.Find(delegate(JMap r) { return Math.Abs(r.Num("min", -1) - minVal) < 1e-6; });
                 if (existing == null) { existing = new JMap(); kpsTierRows.Add(existing); }
                 existing.Set("min", minVal);
+                if (kpsTierNoMax.Checked) existing.Remove("max");
+                else existing.Set("max", Math.Max(minVal, (double)kpsTierMax.Value));
                 existing.Set("color", ColorUtil.Hex(col));
                 CommitKpsTiers();
                 kpsTierList.SelectedIndex=kpsTierRows.IndexOf(existing);
@@ -204,27 +258,32 @@ namespace KPSOverlaySettings
                 if(loading) return;
                 ConfigStore.Stats(store.Root).Set("kpsColorEnabled",tierEnabled.Checked);
                 if(tierEnabled.Checked && kpsTierRows.Count==0) preset();
+                if(statsVisibility!=null) statsVisibility();
                 StatsChanged(null,EventArgs.Empty);
             };
             clearTierBtn.Click += delegate { kpsTierRows.Clear(); CommitKpsTiers(); };
             tierOps.Controls.AddRange(new Control[] { addTierBtn, delTierBtn, presetTierBtn, clearTierBtn });
             cardTiers.AddWide(tierOps, 4);
 
+            geometry.AllowFolding(false);
+            cardGraph.AllowFolding(false);
+            cardItems.AllowFolding(false);
+            cardTiers.AllowFolding(false);
+            cardStyle.AllowFolding(false);
             statsVisibility=delegate {
-                bool on=statsVisible.Checked; statsKeys.Visible=geometry.Visible=bgBox.Visible=on; RowVisible(statsAlign,on);
-                cardItems.Visible=statsGraph.Visible=cardTiers.Visible=cardStyle.Visible=on;
-                RowVisible(stBgF,bgBox.Checked); RowVisible(graphSeconds,on && statsGraph.Checked);
-                kpsTierList.Visible=tierOps.Visible=tierEnabled.Checked;
-                RowVisible(kpsTierMin,tierEnabled.Checked); RowVisible(kpsTierColor,tierEnabled.Checked);
+                bool on = statsVisible.Checked;
+                geometry.SetFolded(!on);
+                cardGraph.SetFolded(!(on && statsGraph.Checked));
+                cardItems.SetFolded(!on);
+                cardTiers.SetFolded(!(on && tierEnabled.Checked));
+                cardStyle.SetFolded(!on);
             };
-            cardStyle.AllowFolding(true); cardItems.AllowFolding(true);
-            AddCards(page, cardMain, geometry, cardItems, cardTiers, cardStyle);
+            AddCards(page, cardMain, geometry, cardGraph, cardItems, cardTiers, cardStyle);
         }
 
         // ---- 统计项编辑 ----------------------------------------------------
         void StatsChanged(object sender, EventArgs e)
         {
-            if(statsVisibility!=null) statsVisibility();
             if (!loading && statsReady) { MarkDirty(); RefreshPreview(); }
         }
 
@@ -234,9 +293,9 @@ namespace KPSOverlaySettings
             string type = StatsLook.TypeTitle(row.Str("type", "?"));
             string lbl = row.Str("label", "");
             string extra = "";
-            if (row.Str("labelPos", "prefix") == "suffix") extra += "（标签在数字后）";
-            if (row.Bool("thousands", false)) extra += "（每三位加逗号）";
-            return on + type + (lbl.Length > 0 ? "  ·  标签「" + lbl + "」" : "  ·  只显示数字") + extra;
+            if (row.Str("labelPos", "prefix") == "suffix") extra += UiText.SuffixNote;
+            if (row.Bool("thousands", false)) extra += UiText.ThousandsNote;
+            return on + type + (lbl.Length > 0 ? string.Format(UiText.LabelSummary, lbl) : UiText.NumberOnly) + extra;
         }
 
         void FillItems(int index)
@@ -261,6 +320,10 @@ namespace KPSOverlaySettings
                 bool has = i >= 0 && i < itemRows.Count;
                 JMap row = has ? itemRows[i] : new JMap();
                 string type = row.Str("type", "");
+                ComboBox rule;
+                ruleBoxes.TryGetValue(type, out rule);
+                foreach (ComboBox box in ruleBoxes.Values) box.Parent.Visible = box == rule;
+                ruleRow.Visible = rule != null;
                 itemEnabled.Enabled = itemLabel.Enabled = itemColor.Enabled = has;
                 itemLabelPosBox.Enabled = has && type != "text";
                 itemThousands.Enabled = has && (type == "kps" || type == "peak" || type == "total" || type == "session");
@@ -309,6 +372,22 @@ namespace KPSOverlaySettings
             SaveItems();
         }
 
+        bool TierIsInfinite(int idx)
+        {
+            JMap row = kpsTierRows[idx];
+            if (row.Has("max")) return row.Num("max", 999) >= 999;
+            return idx + 1 >= kpsTierRows.Count;
+        }
+
+        int TierEffectiveMax(int idx)
+        {
+            JMap row = kpsTierRows[idx];
+            int min = (int)row.Num("min", 0);
+            if (row.Has("max")) return Math.Max(min, (int)row.Num("max", min));
+            if (idx + 1 < kpsTierRows.Count) return Math.Max(min, (int)kpsTierRows[idx + 1].Num("min", min + 5) - 1);
+            return Math.Min(999, min + 5);
+        }
+
         void FillKpsTiers()
         {
             if (kpsTierList == null) return;
@@ -316,8 +395,7 @@ namespace KPSOverlaySettings
             kpsTierList.Items.Clear();
             for(int i=0;i<kpsTierRows.Count;i++) {
                 int min=(int)kpsTierRows[i].Num("min",0);
-                int max=i+1<kpsTierRows.Count?(int)kpsTierRows[i+1].Num("min",0)-1:-1;
-                kpsTierList.Items.Add(max<0?min+" KPS 及以上":(min==max?min.ToString():min+" – "+max)+" KPS");
+                kpsTierList.Items.Add(TierIsInfinite(i) ? string.Format(UiText.TierRangeInfinite,min) : string.Format(UiText.TierRange,min,TierEffectiveMax(i)));
             }
             if(kpsTierList.Items.Count>0) kpsTierList.SelectedIndex=0;
         }
@@ -338,6 +416,11 @@ namespace KPSOverlaySettings
             StatsLook look = StatsLook.From(s);
             int period=Array.IndexOf(totalPeriods,s.Str("totalReset","startup"));
             totalReset.SelectedIndex=period<0 ? 1 : period;
+            avgModeBox.SelectedIndex = Math.Max(0, Array.IndexOf(avgModes, s.Str("avgMode", "")));
+            peakResetBox.SelectedIndex = Math.Max(0, Array.IndexOf(resetPeriods, s.Str("peakReset", "")));
+            sessionResetBox.SelectedIndex = Math.Max(0, Array.IndexOf(resetPeriods, s.Str("sessionReset", "")));
+            elapsedResetBox.SelectedIndex = Math.Max(0, Array.IndexOf(activePeriods, s.Str("elapsedReset", "")));
+            holdResetBox.SelectedIndex = Math.Max(0, Array.IndexOf(activePeriods, s.Str("holdReset", "")));
             statsGraph.Checked = look.ShowGraph; statsKeys.Checked = look.ShowKeyBoxes;
             graphSeconds.Value = look.GraphSeconds; graphHeight.Value = look.GraphHeight;
             stWNum.Value = (decimal)ClampD(s.Num("width", 280), 120, 1200);
@@ -351,7 +434,6 @@ namespace KPSOverlaySettings
             string al = s.Str("align", "center");
             statsAlign.SelectedIndex = al == "left" ? 0 : al == "right" ? 2 : 1;
             statsWeight.SelectedIndex = s.Str("fontWeight", "bold") == "normal" ? 1 : 0;
-            fontFamily.Text = s.Str("fontFamily", "");
             SetColorField(strokeColorF, s.Get("strokeColor"));
             itemRows = StatsLook.ReadItems(s);
             FillItems(itemRows.Count == 0 ? -1 : 0);
@@ -376,12 +458,22 @@ namespace KPSOverlaySettings
                 store.Root.Set("tosuEnabled", tosuEnabledCheck.Checked);
         }
 
+        static void WriteStatRule(JMap stats, string key, ComboBox box, string[] values, int defaultIndex = 0)
+        {
+            int index = box.SelectedIndex;
+            if (index >= 0 && (stats.Has(key) || index != defaultIndex)) stats.Set(key, values[index]);
+        }
+
         void FlushStats()
         {
             if (loading || !statsReady) return;
             JMap s = ConfigStore.Stats(store.Root);
-            if(totalReset.SelectedIndex>=0 && (s.Has("totalReset") || totalReset.SelectedIndex!=1))
-                s.Set("totalReset",totalPeriods[totalReset.SelectedIndex]);
+            WriteStatRule(s, "totalReset", totalReset, totalPeriods, 1);
+            WriteStatRule(s, "avgMode", avgModeBox, avgModes);
+            WriteStatRule(s, "peakReset", peakResetBox, resetPeriods);
+            WriteStatRule(s, "sessionReset", sessionResetBox, resetPeriods);
+            WriteStatRule(s, "elapsedReset", elapsedResetBox, activePeriods);
+            WriteStatRule(s, "holdReset", holdResetBox, activePeriods);
             if (s.Has("showGraph") || statsGraph.Checked) s.Set("showGraph", statsGraph.Checked);
             if (s.Has("showKeyBoxes") || statsKeys.Checked) s.Set("showKeyBoxes", statsKeys.Checked);
             if (s.Has("graphSeconds") || graphSeconds.Value != 300) s.Set("graphSeconds", (int)graphSeconds.Value);
@@ -398,7 +490,6 @@ namespace KPSOverlaySettings
             if (s.Has("align") || al != "center") s.Set("align", al);
             string wt = statsWeight.SelectedIndex == 1 ? "normal" : "bold";
             if (s.Has("fontWeight") || wt != "bold") s.Set("fontWeight", wt);
-            if (s.Has("fontFamily") || fontFamily.Text.Length != 0) s.Set("fontFamily", fontFamily.Text);
             SetOrRemoveColor(s, "strokeColor", strokeColorF);
             s.Set("bg", bgBox.Checked);
             SetOrRemoveColor(s, "color", stColorF);

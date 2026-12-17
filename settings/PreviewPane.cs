@@ -50,19 +50,19 @@ namespace KPSOverlaySettings
                 Padding = new Padding(10, 8, 10, 6),
                 BackColor = Theme.Card
             };
-            realRadio = new RadioButton { Text = "实时预览", AutoSize = true, Checked = true, Margin = new Padding(0, 5, 8, 0), TabStop = false };
-            demoRadio = new RadioButton { Text = "自动演示", AutoSize = true, Margin = new Padding(0, 5, 10, 0), TabStop = false };
+            realRadio = new RadioButton { Text = UiText.LivePreview, AutoSize = true, Checked = true, Margin = new Padding(0, 5, 8, 0), TabStop = false };
+            demoRadio = new RadioButton { Text = UiText.AutoDemo, AutoSize = true, Margin = new Padding(0, 5, 10, 0), TabStop = false };
             realRadio.CheckedChanged += delegate { if (realRadio.Checked) { preview.ToggleLoop(false); FocusPreview(); } };
             demoRadio.CheckedChanged += delegate { if (demoRadio.Checked) { preview.ToggleLoop(true); UpdateKeyTestStatus(); } };
 
-            Button resetCountBtn = testReset = MiniButton("清零测试计数");
+            Button resetCountBtn = testReset = MiniButton(UiText.ResetTest);
             resetCountBtn.Click += delegate { preview.ResetTestCounts(); FocusPreview(); };
 
-            Button fitBtn = MiniButton("适应窗口");
-            Button z100Btn = MiniButton("100%");
-            Button zMinus = MiniButton("−");
-            Button zPlus = MiniButton("＋");
-            Button popBtn = MiniButton("单独打开预览");
+            Button fitBtn = MiniButton(UiText.FitWindow);
+            Button z100Btn = MiniButton(UiText.ZoomReset);
+            Button zMinus = MiniButton(UiText.ZoomOut);
+            Button zPlus = MiniButton(UiText.ZoomIn);
+            Button popBtn = MiniButton(UiText.PopOut);
             fitBtn.Click += delegate { preview.ResetViewport(); FocusPreview(); };
             z100Btn.Click += delegate { preview.ManualZoom = 1f; FocusPreview(); };
             zMinus.Click += delegate { preview.StepZoom(-0.15f); FocusPreview(); };
@@ -93,7 +93,7 @@ namespace KPSOverlaySettings
                 Height = Theme.Dpi(19),
                 Font = Theme.UiSmall,
                 ForeColor = Theme.Ok,
-                Text = "● 按下绑定键即可测试"
+                Text = UiText.TestHint
             };
             previewCaption = new Label
             {
@@ -168,7 +168,7 @@ namespace KPSOverlaySettings
             if (popup != null) { popup.Activate(); return; }
             Form f = popup = new Form
             {
-                Text = "OBS 独立预览窗（可自由调整大小，滚轮缩放，直接按键测试）",
+                Text = UiText.PreviewTitle,
                 Icon = appIcon,
                 StartPosition = FormStartPosition.CenterParent,
                 KeyPreview = true,

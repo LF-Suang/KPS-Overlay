@@ -54,8 +54,8 @@ namespace KPSOverlaySettings
                 store = new ConfigStore { Path = path, Root = new JMap() };
                 ConfigStore.Stats(store.Root);
                 ConfigStore.Modes(store.Root);
-                MessageBox.Show("读取 config.json 失败，将以空白配置打开：" + Environment.NewLine + ex.Message,
-                    "KPS Overlay 设置", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(string.Format(UiText.ConfigReadError, Environment.NewLine, ex.Message),
+                    UiText.DialogTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             groupBaseline = savedSig = store.Serialize();
 
@@ -194,22 +194,22 @@ namespace KPSOverlaySettings
             if (keyTestPill == null) return;
             if (recording >= 0)
             {
-                keyTestPill.Text = "● 请按下要绑定的键，按 Esc 取消";
+                keyTestPill.Text = UiText.CaptureStatus;
                 keyTestPill.ForeColor = Theme.AccentDark;
             }
             else if (preview != null && preview.IsLoop)
             {
-                keyTestPill.Text = "● 自动演示中";
+                keyTestPill.Text = UiText.DemoStatus;
                 keyTestPill.ForeColor = Theme.Muted;
             }
             else if (IsEditingTextInput(ActiveControl))
             {
-                keyTestPill.Text = "● 按 Esc 结束输入并继续测试按键";
+                keyTestPill.Text = UiText.InputStatus;
                 keyTestPill.ForeColor = Theme.Warn;
             }
             else
             {
-                keyTestPill.Text = preview!=null && preview.UsingLive ? "● 正在接收主程序的实时数据" : "● 按下已绑定的键即可测试";
+                keyTestPill.Text = preview!=null && preview.UsingLive ? UiText.LiveStatus : UiText.TestStatus;
                 keyTestPill.ForeColor = Theme.Ok;
             }
         }
@@ -238,13 +238,13 @@ namespace KPSOverlaySettings
                 logo.Paint += delegate(object s, PaintEventArgs e) { e.Graphics.DrawIcon(appIcon, logo.ClientRectangle); };
                 left.Controls.Add(logo);
             }
-            left.Controls.Add(new Label { Text = "KPS Overlay", Font = Theme.UiTitle, ForeColor = Theme.Text, AutoSize = true, Margin = new Padding(0, 6, 16, 0) });
+            left.Controls.Add(new Label { Text = UiText.Product, Font = Theme.UiTitle, ForeColor = Theme.Text, AutoSize = true, Margin = new Padding(0, 6, 16, 0) });
             bar.Controls.Add(left, 0, 0);
 
             FlowLayoutPanel mid = Flow();
             connectionPill = new Label
             {
-                Text = "正在连接主程序…",
+                Text = UiText.Connecting,
                 Font = Theme.UiSmall,
                 ForeColor = Theme.Muted,
                 BackColor = Theme.Field,
@@ -253,25 +253,25 @@ namespace KPSOverlaySettings
                 Margin = new Padding(0, 5, 0, 0),
                 Cursor = Cursors.Hand
             };
-            tips.SetToolTip(connectionPill, "点击重新连接 tosu");
+            tips.SetToolTip(connectionPill, UiText.ReconnectHint);
             connectionPill.Click += delegate { TriggerReconnect(); };
             mid.Controls.Add(connectionPill);
             bar.Controls.Add(mid, 1, 0);
 
             FlowLayoutPanel right = Flow();
-            liveTab = new TopTabButton("实时配置"); historyTab = new TopTabButton("历史统计");
+            liveTab = new TopTabButton(UiText.LiveConfig); historyTab = new TopTabButton(UiText.History);
             liveTab.Click += delegate { ShowHistory(false); };
             historyTab.Click += delegate { ShowHistory(true); };
             left.Controls.AddRange(new Control[] { liveTab, historyTab });
-            saveStatus = new Label { AutoSize=true, ForeColor=Theme.Muted, Margin=new Padding(2,8,6,0) };
-            undoBtn = SoftButton("撤销"); undoBtn.Click += delegate { Undo(); };
-            var files=SoftButton("配置 ▾");
+            saveStatus = new Label { AutoSize=true, ForeColor=Theme.Err, Margin=new Padding(2,8,6,0), Visible=false };
+            undoBtn = SoftButton(UiText.Undo); undoBtn.Click += delegate { Undo(); };
+            var files=SoftButton(UiText.ConfigMenu);
             var fileMenu=new ContextMenuStrip();
-            fileMenu.Items.Add("导入配置…",null,ImportConfig);
-            fileMenu.Items.Add("导出配置…",null,ExportConfig);
+            fileMenu.Items.Add(UiText.ImportConfig,null,ImportConfig);
+            fileMenu.Items.Add(UiText.ExportConfig,null,ExportConfig);
             files.Click+=delegate { fileMenu.Show(files,0,files.Height); };
             files.Disposed+=delegate { fileMenu.Dispose(); };
-            quickOverlay = SoftButton("悬浮窗：关");
+            quickOverlay = SoftButton(UiText.QuickOverlayOff);
             quickOverlay.Click += delegate { ToggleOverlay(); };
             right.Controls.AddRange(new Control[] { saveStatus, undoBtn, files, quickOverlay });
             bar.Controls.Add(right, 2, 0);
@@ -287,7 +287,7 @@ namespace KPSOverlaySettings
             detailLabel = new Label
             {
                 Dock = DockStyle.Fill,
-                Text = "更改自动保存　　Ctrl + Z 撤销　　拖动模板排序，右键管理模板",
+                Text = UiText.EditorShortcuts,
                 TextAlign = ContentAlignment.MiddleLeft,
                 AutoEllipsis = true,
                 Font = Theme.UiSmall,
@@ -434,7 +434,7 @@ namespace KPSOverlaySettings
             {
                 using (Pen p = new Pen(Theme.Line)) e.Graphics.DrawLine(p, 0, tabBar.Height - 1, tabBar.Width, tabBar.Height - 1);
             };
-            string[] titles = { "键位绑定", "按键轨迹展示", "KPS 统计", "OBS 源输出", "悬浮窗" };
+            string[] titles = { UiText.BindingsTab, UiText.TrailsTab, UiText.KpsStats, UiText.ObsTab, UiText.OverlayTab };
             for (int i = 0; i < titles.Length; i++)
             {
                 int idx = i;
@@ -445,10 +445,27 @@ namespace KPSOverlaySettings
                 tabBar.Controls.Add(btn);
             }
             tabBar.SizeChanged += delegate {
-                int total=0;
-                foreach(var b in navButtons) total+=TextRenderer.MeasureText(b.Text,Theme.UiBold).Width;
-                int room=tabBar.ClientSize.Width-total;
-                foreach(var b in navButtons) b.Width=Math.Max(1,TextRenderer.MeasureText(b.Text,Theme.UiBold).Width+room/navButtons.Length);
+                const TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+                int padEach = Theme.Dpi(12);
+                int normalTotal = 0;
+                foreach (var b in navButtons)
+                    normalTotal += TextRenderer.MeasureText(b.Text, Theme.UiBold, Size.Empty, flags).Width + padEach;
+                bool useCompact = normalTotal > tabBar.ClientSize.Width;
+                Font f = useCompact ? Theme.UiSmallBold : Theme.UiBold;
+                int[] widths = new int[navButtons.Length];
+                int sum = 0;
+                for (int i = 0; i < navButtons.Length; i++)
+                {
+                    navButtons[i].Compact = useCompact;
+                    widths[i] = TextRenderer.MeasureText(navButtons[i].Text, f, Size.Empty, flags).Width + Theme.Dpi(10);
+                    sum += widths[i];
+                }
+                int room = tabBar.ClientSize.Width - sum;
+                for (int i = 0; i < navButtons.Length; i++)
+                {
+                    int extra = room >= 0 ? room / navButtons.Length : (room * widths[i]) / Math.Max(1, sum);
+                    navButtons[i].Width = Math.Max(Theme.Dpi(44), widths[i] + extra);
+                }
             };
             wrap.Controls.Add(tabBar, 0, 0);
 

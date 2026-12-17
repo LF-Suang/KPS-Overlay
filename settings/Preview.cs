@@ -22,6 +22,7 @@ namespace KPSOverlaySettings
         public bool Visible = true;
         public bool Boxes = true, Labels = true, Bars = true, Down, BarFade = false;
         public string BoxMode = "always"; // always | pressed | off
+        public string LabelMode = "always"; // always | pressed | off
         public double BarRadius = 2, KeyRadius = 4, Ratio = 0.8, KeyHeight, FontSize;
         public string Family = "Segoe UI";
         public object[] Styles = new object[0];
@@ -63,7 +64,11 @@ namespace KPSOverlaySettings
             else if (bm == "none" || bm == "off" || !m.Bool("showKeys", true)) BoxMode = "off";
             else BoxMode = "always";
             Boxes = BoxMode != "off";
-            Labels = m.Bool("showLabels", true);
+            string lm = m.Str("labelMode", "");
+            if (lm == "pressed") LabelMode = "pressed";
+            else if (lm == "none" || lm == "off" || !m.Bool("showLabels", true)) LabelMode = "off";
+            else LabelMode = "always";
+            Labels = LabelMode != "off";
             Bars = m.Bool("showBars", true);
             Down = m.Str("barDirection", "up") == "down";
             BarRadius = Math.Max(0, m.Num("barRadius", 2));
@@ -116,7 +121,7 @@ namespace KPSOverlaySettings
                 string cs = t.Str("color", "");
                 if (cs.Length == 0) continue;
                 double m = t.Num("min", 0);
-                if (kps >= m && m >= bestMin)
+                if (kps >= m && m >= bestMin && kps <= t.Num("max", double.PositiveInfinity))
                 {
                     bestMin = m;
                     best = ColorUtil.Parse(cs, Color);
@@ -131,7 +136,9 @@ namespace KPSOverlaySettings
             int[] starts={0,15,23,30};
             string[] colors={"#FFFFFF","#61D8F3","#FBBF24","#F87171"};
             for(int i=0;i<starts.Length;i++) {
-                var row=new JMap(); row.Set("min",starts[i]); row.Set("color",colors[i]); rows.Add(row);
+                var row=new JMap(); row.Set("min",starts[i]);
+                if(i+1<starts.Length) row.Set("max",starts[i+1]-1);
+                row.Set("color",colors[i]); rows.Add(row);
             }
             return rows;
         }
@@ -150,16 +157,16 @@ namespace KPSOverlaySettings
         {
             switch (t)
             {
-                case "kps": return "实时 KPS";
-                case "peak": return "本局最高 KPS";
-                case "total": return "累计按键次数";
-                case "session": return "本局按键次数";
-                case "elapsed": return "本局时长";
-                case "hold": return "平均按住时长";
-                case "lastHold": return "上次按住时长";
-                case "avg": return "平均 KPS";
-                case "mode": return "当前模式";
-                case "text": return "自定义文字";
+                case "kps": return UiText.LiveKps;
+                case "peak": return UiText.PeakKps;
+                case "total": return UiText.TotalCount;
+                case "session": return UiText.SessionCount;
+                case "elapsed": return UiText.Elapsed;
+                case "hold": return UiText.AverageHold;
+                case "lastHold": return UiText.LastHold;
+                case "avg": return UiText.AverageKps;
+                case "mode": return UiText.CurrentMode;
+                case "text": return UiText.CustomText;
                 default: return t;
             }
         }
@@ -170,11 +177,11 @@ namespace KPSOverlaySettings
         {
             JMap i = new JMap();
             i.Set("type", type);
-            string defLabel = type == "peak" ? "MAX"
-                : type == "elapsed" ? "TIME" : type == "lastHold" ? "TAP"
+            string defLabel = type == "peak" ? UiText.ShortMax
+                : type == "elapsed" ? UiText.ShortTime : type == "lastHold" ? UiText.ShortTap
                 : type == "total" ? ""
                 : type == "mode" ? ""
-                : type == "text" ? "文本"
+                : type == "text" ? UiText.TextDefault
                 : type.ToUpperInvariant();
             i.Set("label", defLabel);
             i.Set("enabled", true);
@@ -248,6 +255,12 @@ namespace KPSOverlaySettings
         internal int LiveKps;
         internal double LiveAverage;
         internal long ElapsedMs, AvgHoldMs, LastHoldMs;
+        internal string ElapsedText {
+            get {
+                long seconds=ElapsedMs/1000;
+                return (seconds>=3600 ? (seconds/3600)+":" : "")+(seconds/60%60).ToString("00")+":"+(seconds%60).ToString("00");
+            }
+        }
         long holdTotal, releases;
         // Timestamped buckets keep silence at zero, even when the animation timer is idle.
         readonly int[] seconds=new int[600], peaks=new int[600];
@@ -618,10 +631,10 @@ namespace KPSOverlaySettings
             canvasW = l.CanvasSize.Width;
             canvasH = l.CanvasSize.Height;
             if(viewFilter==PreviewViewFilter.Split)
-                return modeName.ToUpperInvariant()+"  ·  两个独立浏览器源，分别复制地址";
+                return string.Format(UiText.SplitPreview, modeName.ToUpperInvariant());
             int pct = (int)Math.Round(CurrentZoom * 100);
-            string source=viewFilter==PreviewViewFilter.All?"合并源":viewFilter==PreviewViewFilter.Keys?"按键轨迹源":"KPS 统计源";
-            return modeName.ToUpperInvariant()+"  ·  "+source+"  "+canvasW+" × "+canvasH+"  ·  "+pct+"%";
+            string source=viewFilter==PreviewViewFilter.All?UiText.CombinedSource:viewFilter==PreviewViewFilter.Keys?UiText.KeysSource:UiText.StatsSource;
+            return string.Format(UiText.PreviewDimensions, modeName.ToUpperInvariant(), source, canvasW, canvasH, pct);
         }
 
         public static double Clamp(double v, double lo, double hi)
@@ -636,10 +649,10 @@ namespace KPSOverlaySettings
             int header=Theme.Dpi(30);
             var area=new Rectangle(tile.Left,tile.Top+header,tile.Width,tile.Height-header);
             if(area.Height<8 || area.Width<8) return;
-            string title=filter==PreviewViewFilter.Keys?"按键轨迹源":"KPS 统计源";
+            string title=filter==PreviewViewFilter.Keys?UiText.KeysSource:UiText.StatsSource;
             var strip=new Rectangle(tile.Left+Theme.Dpi(10),tile.Top,tile.Width-Theme.Dpi(20),header);
             TextRenderer.DrawText(g,title,Theme.UiBold,strip,Theme.Text,TextFormatFlags.Left|TextFormatFlags.VerticalCenter);
-            TextRenderer.DrawText(g,size.Width+" × "+size.Height,Theme.UiSmall,strip,Theme.Muted,TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g,string.Format(UiText.SourceSize, size.Width, size.Height),Theme.UiSmall,strip,Theme.Muted,TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
             var saved=g.Save();
             try {
                 g.SetClip(area,CombineMode.Intersect);
@@ -651,7 +664,7 @@ namespace KPSOverlaySettings
                 using(var bg=new SolidBrush(Color.FromArgb(17,21,34))) g.FillRectangle(bg,frame);
                 PreviewRenderer.DrawFrame(g,frame,layout,look,stats,data,time,PreviewPart.None,PreviewPart.None,true,modeName,filter);
                 if(!look.Visible || (filter==PreviewViewFilter.Keys?!look.HasKeys:!stats.Visible))
-                    TextRenderer.DrawText(g,"此源已隐藏",Theme.UiSmall,area,Color.LightGray,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+                    TextRenderer.DrawText(g,UiText.HiddenSource,Theme.UiSmall,area,Color.LightGray,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
             } finally { g.Restore(saved); }
         }
 
@@ -687,10 +700,10 @@ namespace KPSOverlaySettings
 
             PreviewRenderer.DrawFrame(g, bounds, Geometry, look, stats, useLive?live.State:state, useLive?live.Clock:Now, hover, selected, true, modeName, viewFilter);
 
-            string tag = viewFilter==PreviewViewFilter.All?"拖动轨迹或统计栏调整位置":"滚动鼠标滚轮缩放，拖动预览移动画面";
+            string tag = viewFilter==PreviewViewFilter.All?UiText.DragPreview:UiText.ZoomHint;
             if (selected != PreviewPart.None && viewFilter==PreviewViewFilter.All) {
                 var sr=selected==PreviewPart.Keys?Geometry.Keys:Geometry.Stats;
-                tag=(selected==PreviewPart.Keys?"按键轨迹":"KPS 统计")+"    X "+sr.X+"    Y "+sr.Y;
+                tag=string.Format(UiText.PreviewPosition, (selected==PreviewPart.Keys?UiText.TrailsModule:UiText.KpsStatsModule), sr.X, sr.Y);
             }
             TextRenderer.DrawText(g, tag, Theme.UiSmall, new Point(10, 6), Color.FromArgb(186, 196, 224), stageBg);
         }
@@ -854,8 +867,7 @@ namespace KPSOverlaySettings
                         Border(g, screenRect, pinned ? Color.FromArgb(245, 97, 216, 243) : Color.FromArgb(200, 140, 190, 255), pinned ? 2f : 1.5f, !pinned);
                         if (pinned)
                         {
-                            string dim = (active == PreviewPart.Keys ? "按键区 " : "统计区 ")
-                                + (int)Math.Round(r.Width) + " × " + (int)Math.Round(r.Height);
+                            string dim = string.Format(UiText.AreaSize, (active == PreviewPart.Keys ? UiText.KeysArea : UiText.StatsArea), (int)Math.Round(r.Width), (int)Math.Round(r.Height));
                             Size sz = TextRenderer.MeasureText(dim, Theme.UiSmall);
                             float bx = Math.Max(frame.X + 4, Math.Min(frame.Right - sz.Width - 10, screenRect.X));
                             float by = screenRect.Y - sz.Height - 6;
@@ -979,7 +991,8 @@ namespace KPSOverlaySettings
                     brush.Color = down
                         ? LaneColor(s, "pressedFontColor", m.HasPressedFont ? m.PressedFont : Color.White)
                         : LaneColor(s, "fontColor", m.HasFont ? m.Font : special ? ColorUtil.Alpha(accent, 242) : Color.FromArgb(209, 255, 255, 255));
-                    if (m.Labels)
+                    bool showNowLabel = m.LabelMode == "always" || (m.LabelMode == "pressed" && down);
+                    if (showNowLabel)
                     {
                         using (Font label = new Font(m.Family, fs, FontStyle.Bold, GraphicsUnit.Pixel))
                         {
@@ -1118,16 +1131,14 @@ namespace KPSOverlaySettings
             foreach (JMap row in st.Items)
             {
                 if (!row.Bool("enabled", true)) continue;
-                string type = row.Str("type", ""), label = row.Str("label", type == "elapsed" ? "TIME" : type == "hold" ? "HOLD" : type == "lastHold" ? "TAP" : ""), v;
+                string type = row.Str("type", ""), label = row.Str("label", type == "elapsed" ? UiText.ShortTime : type == "hold" ? UiText.ShortHold : type == "lastHold" ? UiText.ShortTap : ""), v;
                 switch (type)
                 {
                     case "kps": v = state.Kps.ToString(CultureInfo.InvariantCulture); break;
                     case "peak": v = state.Peak.ToString(CultureInfo.InvariantCulture); break;
                     case "total": v = state.LiveTotal ?? state.Total.ToString(CultureInfo.InvariantCulture); break;
                     case "session": v = (state.LiveTotal == null ? state.Total : state.LiveSession).ToString(CultureInfo.InvariantCulture); break;
-                    case "elapsed":
-                        long sec=state.ElapsedMs/1000;
-                        v=(sec>=3600 ? (sec/3600)+":" : "")+(sec/60%60).ToString("00")+":"+(sec%60).ToString("00"); break;
+                    case "elapsed": v=state.ElapsedText; break;
                     case "hold": v=state.AvgHoldMs+"ms"; break;
                     case "lastHold": v=state.LastHoldMs+"ms"; break;
                     case "avg": v = state.Average(state.Clock).ToString("F1", CultureInfo.InvariantCulture); break;

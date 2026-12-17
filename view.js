@@ -43,6 +43,7 @@
  *   counter           show per-key press counts (default true)
  *   visible           draw this mode at all (default true)
  *   showKeys/showLabels/showBars   independent key box, label and trail switches
+ *   keyBoxMode/labelMode           'always' | 'pressed' | 'none' display modes
  *   barDirection/barRadius/barWidthRatio/barFade   trail geometry and leading-tip fade
  *   keyRadius/keyHeight/fontFamily/fontSize   key box and text styling
  *   keyStyles[]       sparse per-column width, label and color overrides
@@ -738,7 +739,8 @@
 
     var colW = width * scale, gapS = gap * scale, pad = 6 * scale;
     var boxMode = mc.keyBoxMode === 'pressed' ? 'pressed' : (mc.keyBoxMode === 'none' || mc.keyBoxMode === 'off' || mc.showKeys === false ? 'off' : 'always');
-    var boxes = boxMode !== 'off', labels = mc.showLabels !== false, bars = mc.showBars !== false;
+    var labelMode = mc.labelMode === 'pressed' ? 'pressed' : (mc.labelMode === 'none' || mc.labelMode === 'off' || mc.showLabels === false ? 'off' : 'always');
+    var boxes = boxMode !== 'off', labels = labelMode !== 'off', bars = mc.showBars !== false;
     var down = mc.barDirection === 'down', slots = [], x = pad, keyH = 0, counterH = 0;
     var styles = Array.isArray(mc.keyStyles) ? mc.keyStyles : [];
     for (var i = 0; i < n; i++) {
@@ -761,7 +763,7 @@
     slots.forEach(function(sl) { sl.y = down ? counterH+keyH-sl.h : barH+gapUp; });
 
     return {
-      mode: modeName, boxes:boxes, boxMode:boxMode, labels:labels, bars:bars, down:down,
+      mode: modeName, boxes:boxes, boxMode:boxMode, labels:labels, labelMode:labelMode, bars:bars, down:down,
       barRadius:Math.max(0,num(mc.barRadius,2))*scale, keyRadius:Math.max(0,num(mc.keyRadius,4))*scale,
       ratio:clamp(num(mc.barWidthRatio,.8),.2,1), barFade:mc.barFade === true,
       family:typeof mc.fontFamily === 'string' && mc.fontFamily.trim() ? JSON.stringify(mc.fontFamily.trim())+','+FONT : FONT,
@@ -972,7 +974,8 @@
       ctx.fillStyle = pressed ? sl.pressedFontColor || '#fff' : sl.fontColor || (pcd(sl.label) ? withAlpha(sl.color,.95) : 'rgba(255,255,255,.82)');
       ctx.font = '700 ' + fs + 'px ' + layout.family;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      if (layout.labels) ctx.fillText(sl.label,bx+bw/2,by+bh/2+.5,bw);
+      var showNowLabel = layout.labelMode === 'always' || (layout.labelMode === 'pressed' && pressed);
+      if (showNowLabel) ctx.fillText(sl.label,bx+bw/2,by+bh/2+.5,bw);
 
       if (layout.counter) {
         var cnt = state.counters[j] || 0;
@@ -1256,8 +1259,8 @@
     return /^\d+$/.test(s) ? s.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : s;
   }
 
-  var defaultKpsColors = [{min:0,color:'#FFFFFF'}, {min:15,color:'#61D8F3'},
-    {min:23,color:'#FBBF24'}, {min:30,color:'#F87171'}];
+  var defaultKpsColors = [{min:0,max:14,color:'#FFFFFF'}, {min:15,max:22,color:'#61D8F3'},
+    {min:23,max:29,color:'#FBBF24'}, {min:30,max:999,color:'#F87171'}];
   function resolveKpsColor(tiers, kps) {
     if (tiers === undefined) tiers = defaultKpsColors;
     if (!Array.isArray(tiers) || !tiers.length) return null;
@@ -1266,7 +1269,9 @@
       var t = tiers[i];
       if (!t || !isColor(t.color)) continue;
       var m = num(t.min, 0);
-      if (kps >= m && m >= bestMin) { bestMin = m; bestColor = t.color; }
+      if (kps >= m && m >= bestMin && (t.max == null || kps <= num(t.max, Infinity))) {
+        bestMin = m; bestColor = t.color;
+      }
     }
     return bestColor;
   }

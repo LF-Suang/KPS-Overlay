@@ -39,7 +39,7 @@ namespace KPSOverlaySettings
 
         void ImportConfig(object sender, EventArgs e)
         {
-            using(var dialog=new OpenFileDialog { Filter="JSON 配置 (*.json)|*.json" }) {
+            using(var dialog=new OpenFileDialog { Filter=UiText.JsonOpenFilter }) {
                 if(dialog.ShowDialog(this)!=DialogResult.OK) return;
                 try {
                     var imported=ConfigStore.Load(dialog.FileName);
@@ -47,7 +47,7 @@ namespace KPSOverlaySettings
                     if(!result.Ok) throw new FormatException(string.Join("；",result.Errors.ToArray()));
                     if(dirty && !Save()) return;
                     BeginAction(); Restore(imported.Root); MarkDirty(); Save();
-                } catch(Exception ex) { MessageBox.Show(this,ex.Message,"导入失败"); }
+                } catch(Exception ex) { MessageBox.Show(this,ex.Message,UiText.ImportFailed); }
             }
         }
 
@@ -55,7 +55,7 @@ namespace KPSOverlaySettings
         {
             using (SaveFileDialog d = new SaveFileDialog())
             {
-                d.Filter = "JSON 配置 (*.json)|*.json|所有文件 (*.*)|*.*";
+                d.Filter = UiText.JsonSaveFilter;
                 d.FileName = "KPSOverlay-config.json";
                 d.InitialDirectory = Path.GetDirectoryName(Path.GetFullPath(path));
                 if (d.ShowDialog(this) == DialogResult.OK)
@@ -63,11 +63,11 @@ namespace KPSOverlaySettings
                     try
                     {
                         File.WriteAllText(d.FileName, store.Serialize(), new System.Text.UTF8Encoding(false));
-                        Notify("已导出配置到 " + d.FileName);
+                        Notify(string.Format(UiText.Exported, d.FileName));
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show("保存失败：" + ex.Message, "KPS Overlay 设置", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show(string.Format(UiText.SaveError, ex.Message), UiText.DialogTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
                     }
                 }
             }
@@ -86,14 +86,15 @@ namespace KPSOverlaySettings
                 dirty=groupOpen=false;
                 if(interactive) Native.NotifyBackend(activateAfterSave);
                 activateAfterSave=null;
-                UpdateDirty(); saveStatus.Text="已自动保存";
-                Notify(backup==null ? "已保存配置" : "已保存配置 · 上一版本已备份至 config.json.bak");
+                UpdateDirty();
+                Notify(backup==null ? UiText.ConfigSaved : UiText.BackupSaved);
                 return true;
             }
             catch(Exception ex)
             {
-                saveStatus.Text="保存失败";
-                detailLabel.Text="保存失败："+ex.Message; detailLabel.ForeColor=Theme.Err;
+                saveStatus.Text=UiText.SaveFailed;
+                saveStatus.Visible=true;
+                detailLabel.Text=string.Format(UiText.SaveError, ex.Message); detailLabel.ForeColor=Theme.Err;
                 return false;
             }
         }
@@ -102,7 +103,7 @@ namespace KPSOverlaySettings
         {
             if(!interactive) return;
             Validate();
-            if(dirty && !Save()) e.Cancel=MessageBox.Show(this,"保存失败。放弃未保存的改动并退出？","KPS Overlay 设置",MessageBoxButtons.YesNo)==DialogResult.No;
+            if(dirty && !Save()) e.Cancel=MessageBox.Show(this,UiText.DiscardChanges,UiText.DialogTitle,MessageBoxButtons.YesNo)==DialogResult.No;
         }
 
         void CommitAll()
@@ -158,7 +159,8 @@ namespace KPSOverlaySettings
         void UpdateDirty()
         {
             undoBtn.Enabled=undo.Count>0;
-            saveStatus.Text=dirty ? "保存中…" : "已保存";
+            saveStatus.Text="";
+            saveStatus.Visible=false;
         }
 
         void Notify(string text)
@@ -252,9 +254,9 @@ namespace KPSOverlaySettings
         static void SetOrRemoveOutline(JMap m, string key, string text)
         {
             string s = (text ?? "").Trim().ToLowerInvariant();
-            if (s.Length == 0 || s == "auto" || s == "自适应") { m.Remove(key); return; }
-            if (s == "off" || s == "false" || s == "no" || s == "否") { m.Set(key, false); return; }
-            if (s == "on" || s == "true" || s == "yes" || s == "是") { m.Set(key, true); return; }
+            if (s.Length == 0 || s == "auto" || s == UiText.Adaptive) { m.Remove(key); return; }
+            if (s == "off" || s == "false" || s == "no" || s == UiText.No) { m.Set(key, false); return; }
+            if (s == "on" || s == "true" || s == "yes" || s == UiText.Yes) { m.Set(key, true); return; }
             double v;
             if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) m.Set(key, v);
             else m.Remove(key);

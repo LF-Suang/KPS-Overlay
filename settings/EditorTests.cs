@@ -45,6 +45,7 @@ namespace KPSOverlaySettings
             }
             if(!TestDesktopUndo()) return false;
             SwitchPage(2);
+            if (!TestKpsRules()) return false;
             int initialPeriod=totalReset.SelectedIndex;
             if(!ConfigStore.Stats(store.Root).Has("totalReset") && initialPeriod!=1) return false;
             for(int i=0;i<totalPeriods.Length;i++) {
@@ -54,9 +55,9 @@ namespace KPSOverlaySettings
             totalReset.SelectedIndex=initialPeriod;
             if(!Save()) return false;
             SwitchPage(1);
-            if(!(alignBox.Parent is InputFrame) || !(wNum.Parent is InputFrame) ||
-                alignBox.Parent.Height!=wNum.Parent.Height ||
-                alignBox.Parent.PointToScreen(Point.Empty).X!=wNum.Parent.PointToScreen(Point.Empty).X) return false;
+            if(!(alignBox.Parent is InputFrame) || !(gNum.Parent is InputFrame) ||
+                alignBox.Parent.Height!=gNum.Parent.Height ||
+                alignBox.Parent.PointToScreen(Point.Empty).X!=gNum.Parent.PointToScreen(Point.Empty).X) return false;
             alignBox.DroppedDown=true;
             if(!alignBox.DroppedDown) { Console.WriteLine("dropdown closed"); return false; }
             alignBox.DroppedDown=false;
@@ -217,20 +218,34 @@ namespace KPSOverlaySettings
         internal bool TestStageTwoVisibility()
         {
             SwitchPage(1); visBox.Checked=true; overlayChecks["showBars"].Checked=true;
-            if(!hNum.Visible) return false; overlayChecks["showBars"].Checked=false; if(hNum.Visible) return false;
+            keyBoxModeBox.SelectedIndex=2; labelModeBox.SelectedIndex=1; counterBox.Checked=false;
+            if(BuildModeLook(currentMode).LabelMode!="pressed" || cardKeyBox.Folded) return false;
+            labelModeBox.SelectedIndex=2;
+            if(!cardKeyBox.Visible || !cardKeyBox.Folded) return false;
+            if(!cardTrail.Visible || cardTrail.Folded) return false;
+            overlayChecks["showBars"].Checked=false;
+            if(!cardTrail.Visible || !cardTrail.Folded) return false;
+            visBox.Checked=false;
+            if(!cardOverall.Visible || !cardOverall.Folded || !cardTrail.Folded) return false;
+            visBox.Checked=true; overlayChecks["showBars"].Checked=true;
             SwitchPage(2); statsVisible.Checked=true; statsGraph.Checked=true;
-            if(!graphSeconds.Visible || !graphHeight.Visible || statsGraph.Parent!=statsVisible.Parent) return false;
+            if(!statsGraphCard.Visible || statsGraphCard.Folded || !graphSeconds.Visible || !graphHeight.Visible || statsGraph.Parent!=statsVisible.Parent) return false;
             statsVisible.Checked=false;
-            if(statsGraph.Visible || graphSeconds.Visible || graphHeight.Visible) return false;
+            if(!statsGraphCard.Visible || !statsGraphCard.Folded || !statsGeoCard.Folded || !statsItemsCard.Folded || !statsStyleCard.Folded) return false;
             statsVisible.Checked=true;
-            if(!statsGraph.Visible || !graphSeconds.Visible || !graphHeight.Visible) return false;
-            statsGraph.Checked=false; if(graphSeconds.Visible || graphHeight.Visible) return false;
+            if(statsGraphCard.Folded || statsGeoCard.Folded || statsItemsCard.Folded || statsStyleCard.Folded) return false;
+            if (!TestRuleRow()) return false;
+            statsGraph.Checked=false; if(!statsGraphCard.Visible || !statsGraphCard.Folded) return false;
             tierEnabled.Checked=false; kpsTierRows.Clear(); CommitKpsTiers(); tierEnabled.Checked=true;
             var stats=ConfigStore.Stats(store.Root); string tiers=JsonOut.ToText(stats.Get("kpsColors"));
-            if(!kpsTierList.Visible || kpsTierRows.Count!=4) return false;
-            tierEnabled.Checked=false; if(kpsTierList.Visible || stats.Bool("kpsColorEnabled",true) || tiers!=JsonOut.ToText(stats.Get("kpsColors"))) return false;
-            SwitchPage(3); tosuEnabledCheck.Checked=true; if(!reconnectButton.Visible) return false;
-            tosuEnabledCheck.Checked=false; return !reconnectButton.Visible;
+            if(!statsTiersCard.Visible || statsTiersCard.Folded || kpsTierRows.Count!=4) return false;
+            kpsTierMin.Value=7; if(kpsTierMax.Value!=12) return false;
+            kpsTierMax.Value=19; kpsTierMin.Value=8; if(kpsTierMax.Value!=19) return false;
+            kpsTierList.SelectedIndex=1; if(kpsTierMin.Value!=15 || kpsTierMax.Value!=22) return false;
+            kpsTierMin.Value=998; if(kpsTierMax.Value!=999) return false;
+            tierEnabled.Checked=false; if(!statsTiersCard.Visible || !statsTiersCard.Folded || stats.Bool("kpsColorEnabled",true) || tiers!=JsonOut.ToText(stats.Get("kpsColors"))) return false;
+            SwitchPage(3); tosuEnabledCheck.Checked=true; if(!reconnectButton.Visible || !reconnectButton.Enabled) return false;
+            tosuEnabledCheck.Checked=false; return reconnectButton.Visible && !reconnectButton.Enabled;
         }
         internal bool TestCapture()
         {
@@ -276,6 +291,73 @@ namespace KPSOverlaySettings
             return hit && preview.PreviewTotal == 1;
         }
         internal bool TestHasUnsaved() { return store.Serialize() != savedSig; }
+        bool TestRuleRow()
+        {
+            List<JMap> original = itemRows;
+            int selected = itemList.SelectedIndex;
+            string[] types = { "total", "avg", "peak", "session", "elapsed", "hold", "kps", "lastHold", "mode", "text" };
+            ComboBox[] boxes = { totalReset, avgModeBox, peakResetBox, sessionResetBox, elapsedResetBox, holdResetBox };
+            itemRows = new List<JMap>();
+            foreach (string type in types) itemRows.Add(StatsLook.NewItem(type));
+            FillItems(-1);
+            int collapsed = statsItemsCard.Height;
+            if (ruleRow.Visible) return false;
+            for (int i = 0; i < types.Length; ++i)
+            {
+                itemList.SelectedIndex = i;
+                bool hasRule = i < boxes.Length;
+                if (ruleRow.Visible != hasRule || statsItemsCard.Height != collapsed +
+                    (hasRule ? ruleRow.Height + ruleRow.Margin.Vertical : 0)) return false;
+                for (int j = 0; j < boxes.Length; ++j)
+                    if (boxes[j].Visible != (i == j)) return false;
+            }
+            itemRows = original;
+            FillItems(selected);
+            return true;
+        }
+
+        bool TestKpsRules()
+        {
+            JMap stats = ConfigStore.Stats(store.Root);
+            int initialAvg = avgModeBox.SelectedIndex, initialPeak = peakResetBox.SelectedIndex;
+            bool hasAvg = stats.Has("avgMode"), hasPeak = stats.Has("peakReset");
+            int session = sessionResetBox.SelectedIndex, elapsed = elapsedResetBox.SelectedIndex, hold = holdResetBox.SelectedIndex;
+            bool hasSession = stats.Has("sessionReset"), hasElapsed = stats.Has("elapsedReset"), hasHold = stats.Has("holdReset");
+            FlushStats();
+            if (hasSession != stats.Has("sessionReset") || hasElapsed != stats.Has("elapsedReset") ||
+                hasHold != stats.Has("holdReset")) return false;
+            if ((!hasAvg && (initialAvg != 0 || stats.Has("avgMode"))) ||
+                (!hasPeak && (initialPeak != 0 || stats.Has("peakReset")))) return false;
+            string[] averages = { "run_active", "startup_active", "startup_total" };
+            string[] peaks = { "run", "startup", "daily" };
+            foreach (int i in new int[] { 1, 2, 0 })
+            {
+                avgModeBox.SelectedIndex = i;
+                peakResetBox.SelectedIndex = i;
+                sessionResetBox.SelectedIndex = i;
+                elapsedResetBox.SelectedIndex = i == 1 ? 1 : 0;
+                holdResetBox.SelectedIndex = i == 0 ? 0 : 1;
+                if (!Save()) return false;
+                JMap saved = ConfigStore.Stats(ConfigStore.Load(path).Root);
+                if (saved.Str("avgMode", "") != averages[i] || saved.Str("peakReset", "") != peaks[i]) return false;
+                if (saved.Str("sessionReset", "") != peaks[i] || saved.Str("elapsedReset", "") != peaks[elapsedResetBox.SelectedIndex] ||
+                    saved.Str("holdReset", "") != peaks[holdResetBox.SelectedIndex]) return false;
+                loading = true;
+                avgModeBox.SelectedIndex = peakResetBox.SelectedIndex = -1;
+                sessionResetBox.SelectedIndex = elapsedResetBox.SelectedIndex = holdResetBox.SelectedIndex = -1;
+                LoadStats();
+                if (sessionResetBox.SelectedIndex != i || elapsedResetBox.SelectedIndex != (i == 1 ? 1 : 0) ||
+                    holdResetBox.SelectedIndex != (i == 0 ? 0 : 1)) return false;
+                if (avgModeBox.SelectedIndex != i || peakResetBox.SelectedIndex != i) return false;
+            }
+            avgModeBox.SelectedIndex = initialAvg;
+            peakResetBox.SelectedIndex = initialPeak;
+            sessionResetBox.SelectedIndex = session;
+            elapsedResetBox.SelectedIndex = elapsed;
+            holdResetBox.SelectedIndex = hold;
+            return true;
+        }
+
         internal bool TestSave() { return Save(); }
         internal string TestSerialize() { CommitAll(); return store.Serialize(); }
     }

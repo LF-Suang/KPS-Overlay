@@ -376,6 +376,10 @@ namespace KPSOverlaySettings
 
             var tiers=new JMap(); var tier=new JMap(); tier.Set("min",0); tier.Set("color","#FFFFFF"); tiers.Set("kpsColors",new object[]{tier});
             check(StatsLook.From(tiers).ResolveKpsColor(7).HasValue,"legacy preview applies tiers");
+            tier.Set("max",7);
+            check(StatsLook.From(tiers).ResolveKpsColor(7).HasValue && !StatsLook.From(tiers).ResolveKpsColor(8).HasValue,"inclusive tier maximum");
+            tier.Set("max",null);
+            check(StatsLook.From(tiers).ResolveKpsColor(1000).HasValue,"null maximum is open-ended");
             tiers.Set("kpsColorEnabled",false);
             check(!StatsLook.From(tiers).ResolveKpsColor(7).HasValue && StatsLook.From(tiers).KpsColors.Count==1,"disabled preview preserves tiers");
             var legacyHistory=DailyHistory.Parse("{\"total\":42}");
@@ -489,6 +493,18 @@ namespace KPSOverlaySettings
                 feed.SetPreviewLook("4k",look,ext);
                 using(var renderer=new OverlayRenderer(feed)) {
                 var options=ClassicOptions.Read(new JMap());
+                check(options.Items.Count==6,"desktop defaults retain original items");
+                var customMetrics=new JMap();
+                customMetrics.Set("classicItems",new object[0]);
+                var customOptions=ClassicOptions.Read(customMetrics);
+                check(customOptions.Items.Count==0,"empty desktop list stays empty");
+                foreach(string metricType in new[]{"text","elapsed","hold","lastHold","text"})
+                    customOptions.Add(Array.IndexOf(ClassicOptions.Types,metricType),metricType,true);
+                customOptions.Store(customMetrics);
+                customOptions=ClassicOptions.Read(ConfigStore.ParseRoot(JsonOut.ToText(customMetrics)));
+                check(customOptions.Items.Count==5 && customOptions.Items[1].Str("type","")=="elapsed","custom desktop list round trip");
+                var metricSize=renderer.Measure(customOptions,"classic",1);
+                using(var metricImage=new Bitmap(metricSize.Width,metricSize.Height)) using(var graphics=Graphics.FromImage(metricImage)) renderer.Draw(graphics,metricSize,true);
                 renderer.Measure(options,"keys",1);
                 check(ext.Visible,"desktop keys view leaves shared stats unchanged");
                 var size=renderer.Measure(options,"stats",1);

@@ -18,7 +18,6 @@ namespace KPSOverlaySettings
 
 
         NumericUpDown overlayZoomNum;
-        ComboBox overlayViewBox;
         bool? expectedOverlay;
         int overlayRetries;
         void ToggleOverlay()
@@ -33,67 +32,55 @@ namespace KPSOverlaySettings
         {
             bool open = Native.FindWindow(null,"KPSOverlayDesktop") != IntPtr.Zero;
             JMap state = open ? OverlayForm.ReadState(OverlayForm.StatePath(path)) : new JMap();
-            if(open && overlayViewBox!=null && overlayZoomNum!=null) {
+            if(open && overlayZoomNum!=null) {
                 syncingDesktop=true;
-                try { overlayViewBox.SelectedIndex=OverlayForm.ReadView(state); overlayZoomNum.Value=(decimal)Math.Round(100*OverlayForm.ReadZoom(state));
+                try { overlayZoomNum.Value=(decimal)Math.Round(100*OverlayForm.ReadZoom(state));
                     desktopLocked=state.Bool("locked",false); }
                 finally { syncingDesktop=false; }
             }
             if(windowActions[0]!=null) {
-                windowActions[0].Text=open ? "关闭悬浮窗" : "打开悬浮窗";
-                windowActions[1].Text=state.Bool("locked",false) ? "解锁位置" : "锁定位置";
-                windowActions[2].Text=state.Bool("topMost",true) && open ? "取消置顶" : "始终置顶";
+                windowActions[0].Text=open ? UiText.CloseOverlay : UiText.OpenOverlay;
+                windowActions[1].Text=state.Bool("locked",false) ? UiText.Unlock : UiText.Lock;
+                windowActions[2].Text=state.Bool("topMost",true) && open ? UiText.Unpin : UiText.AlwaysOnTop;
                 windowActions[1].Enabled=windowActions[2].Enabled=open;
             }
-            quickOverlay.Text = "悬浮窗：" + (open ? "开" : "关");
-            desktopStatus.Text = open ? "当前状态：已开启（" + (state.Bool("locked",false) ? "已锁定" : "未锁定")
-                + " · " + (state.Bool("topMost",true) ? "置顶" : "未置顶") + "）" : "当前状态：未开启";
-            if (expectedOverlay == open) { Notify(open ? "已打开桌面悬浮窗" : "已关闭桌面悬浮窗"); expectedOverlay=null; }
-            else if (expectedOverlay.HasValue && --overlayRetries <= 0) { Notify("悬浮窗状态未改变，请重试"); expectedOverlay=null; }
+            quickOverlay.Text = string.Format(UiText.OverlaySwitch, (open ? UiText.On : UiText.Off));
+            desktopStatus.Text = open ? string.Format(UiText.OverlayStatus, (state.Bool("locked",false) ? UiText.Locked : UiText.Unlocked), (state.Bool("topMost",true) ? UiText.Pinned : UiText.Unpinned)) : UiText.OverlayOff;
+            if (expectedOverlay == open) { Notify(open ? UiText.OverlayOpened : UiText.OverlayClosed); expectedOverlay=null; }
+            else if (expectedOverlay.HasValue && --overlayRetries <= 0) { Notify(UiText.OverlayUnchanged); expectedOverlay=null; }
         }
         SectionCard BuildDesktopCard()
         {
-            SectionCard card = new SectionCard("窗口控制与大小", "用滚轮缩放。锁定后，点击会传给下方的窗口。");
+            SectionCard card = new SectionCard(UiText.WindowControls);
             string statePath = OverlayForm.StatePath(path);
             desktopStatus = new Label { AutoSize=true, ForeColor=Theme.Text };
             card.AddWide(desktopStatus,0);
             FlowLayoutPanel actions = Flow(); actions.WrapContents=true;
-            string[] labels = { "打开悬浮窗", "锁定位置", "始终置顶", "移到屏幕中央" };
-            int[] messages = { 0x10, 0x801E, 0x801F, 0x8020 };
+            string[] labels = { UiText.OpenOverlay, UiText.Lock, UiText.AlwaysOnTop };
+            int[] messages = { 0x10, 0x801E, 0x801F };
             for (int i = 0; i < labels.Length; i++)
             {
                 int msg = messages[i];
                 Button btn = SoftButton(labels[i]);
-                if(i<windowActions.Length) windowActions[i]=btn;
+                windowActions[i]=btn;
                 btn.Click += delegate {
                     IntPtr hwnd = Native.FindWindow(null, "KPSOverlayDesktop");
                     if (msg == 0x10) { ToggleOverlay(); return; }
                     statusTimer.Interval=350; fastProbes=8;
                     if (hwnd != IntPtr.Zero) Native.PostMessage(hwnd, msg, IntPtr.Zero, IntPtr.Zero);
-                    else if (msg == 0x8020)
-                    {
-                        if (SaveDesktopState(statePath, state => { state.Remove("x"); state.Remove("y"); })) Notify("悬浮窗未打开，已恢复默认位置");
-                    }
-                    else Notify("请先打开桌面悬浮窗");
+                    else Notify(UiText.OpenOverlayFirst);
                 };
                 actions.Controls.Add(btn);
             }
             RefreshDesktopStatus();
             card.AddWide(actions, 0);
-            overlayViewBox = MakeCombo(OverlayForm.ViewLabels);
-            overlayViewBox.SelectedIndex = OverlayForm.ReadView(OverlayForm.ReadState(statePath));
-            overlayViewBox.SelectedIndexChanged += delegate {
-                if(syncingDesktop) return;
-                SaveAndReloadDesktop(statePath,state=>state.Set("view",OverlayForm.Views[overlayViewBox.SelectedIndex]));
-            };
-            card.AddRow("显示内容", overlayViewBox, "");
             overlayZoomNum = new StepNumber { Minimum = 50, Maximum = 250, Increment = 10,
                 Value = (decimal)Math.Round(100 * OverlayForm.ReadZoom(OverlayForm.ReadState(statePath))) };
             overlayZoomNum.ValueChanged += delegate {
                 if(syncingDesktop) return;
                 SaveAndReloadDesktop(statePath,state=>state.Set("zoom",(double)overlayZoomNum.Value/100));
             };
-            card.AddRow("悬浮窗大小", overlayZoomNum, "%");
+            card.AddRow(UiText.OverlaySize, overlayZoomNum, "%");
             FlowLayoutPanel presets = Flow(); presets.WrapContents=true;
             foreach (int value in new int[] { 75, 100, 125, 150, 200 })
             {
@@ -113,62 +100,103 @@ namespace KPSOverlaySettings
             bool binding = false;
             Action save = delegate {
                 if(binding) return;
-                syncingDesktop=true;
-                try { overlayViewBox.SelectedIndex=0; } finally { syncingDesktop=false; }
                 SaveAndReloadDesktop(file,delegate(JMap state){ options.Store(state); state.Set("view","classic"); });
             };
-            var metrics = new SectionCard("统计项目");
+            var metrics = new SectionCard(UiText.StatItems);
             var font=MakeNum(12,26,0,false); font.Value=options.FontSize;
             font.ValueChanged += delegate { options.FontSize=(int)font.Value; save(); };
-            metrics.AddRow("字号",font,"px");
-            var columns=MakeCombo(new string[]{"自动（4 项起分两列）","单行横向","两列网格"});
+            var columns=MakeCombo(new string[]{UiText.AutoColumns,UiText.SingleRow,UiText.TwoColumns});
             columns.SelectedIndex=options.Columns;
             columns.SelectedIndexChanged += delegate { options.Columns=columns.SelectedIndex; save(); };
-            metrics.AddRow("排版方式",columns,"");
-            string[] names={"实时 KPS","本局最高 KPS","平均 KPS","累计按键次数","本局按键次数","当前模式"};
-            var checks=new CheckBox[names.Length]; var labels=new TextBox[names.Length];
-            Action bind=delegate {
+            metrics.AddPair(UiText.FontSize,font,UiText.Arrangement,columns);
+            var list=new ListBox { Height=Theme.Dpi(140), IntegralHeight=false, BorderStyle=BorderStyle.FixedSingle,
+                BackColor=Theme.Field, ForeColor=Theme.Text, Font=Theme.Ui };
+            metrics.AddWide(list,0);
+            var ops=Flow(); ops.WrapContents=true;
+            var up=SoftButton(UiText.MoveUp); var down=SoftButton(UiText.MoveDown); var remove=SoftButton(UiText.Delete);
+            var types=MakeCombo(); types.Width=Theme.Dpi(142);
+            foreach(string type in ClassicOptions.Types) types.Items.Add(StatsLook.TypeTitle(type));
+            types.SelectedIndex=0;
+            var add=PrimaryButton(UiText.Add);
+            ops.Controls.AddRange(new Control[]{up,down,remove,InputFrame.Wrap(types),add});
+            metrics.AddWide(ops,6);
+            var enabled=MakeCheck(UiText.ShowItem);
+            var label=MakeText(); label.MaxLength=32;
+            metrics.AddWide(enabled);
+            metrics.AddRow(UiText.CustomLabel,label,UiText.Optional);
+            Action showMetric=delegate {
+                int index=list.SelectedIndex;
+                var item=index<0 ? null : options.Items[index];
                 binding=true;
-                for(int i=0;i<names.Length;i++) {
-                    var item=options.Items[i]; checks[i].Text=names[Array.IndexOf(ClassicOptions.Types,item.Str("type",""))];
-                    checks[i].Checked=item.Bool("enabled",false); labels[i].Text=item.Str("label","");
-                }
-                font.Value=options.FontSize; columns.SelectedIndex=options.Columns;
+                up.Enabled=index>0;
+                down.Enabled=index>=0 && index+1<options.Items.Count;
+                remove.Enabled=enabled.Enabled=label.Enabled=item!=null;
+                enabled.Checked=item!=null && item.Bool("enabled",false);
+                label.Text=item==null ? "" : item.Str("label","");
                 binding=false;
             };
-            for(int i=0;i<names.Length;i++) {
-                int row=i; var line=Flow(); line.WrapContents=true;
-                var enabled=checks[i]=new CheckBox { Width=Theme.Dpi(108),ForeColor=Theme.Text };
-                var label=labels[i]=MakeText(); label.Width=Theme.Dpi(110); label.MaxLength=32;
-                enabled.CheckedChanged+=delegate { if(!binding) { options.Items[row].Set("enabled",enabled.Checked); save(); } };
-                label.TextChanged+=delegate { if(!binding) { options.Items[row].Set("label",label.Text); save(); } };
-                line.Controls.Add(enabled); line.Controls.Add(label);
-                for(int step=-1;step<=1;step+=2) {
-                    int dest=row+step; var btn=MiniButton(step<0?"↑":"↓"); btn.Enabled=dest>=0 && dest<names.Length;
-                    btn.Click+=delegate { var item=options.Items[row]; options.Items.RemoveAt(row); options.Items.Insert(dest,item); bind(); save(); };
-                    line.Controls.Add(btn);
-                }
-                metrics.AddWide(line,2);
-            }
-            bind(); var reset=SoftButton("恢复默认排版");
+            list.SelectedIndexChanged+=delegate { if(!binding) showMetric(); };
+            Action<int> bind=delegate(int index) {
+                binding=true;
+                list.Items.Clear();
+                foreach(var item in options.Items) list.Items.Add(RowCaption(item));
+                list.SelectedIndex=Math.Min(index,list.Items.Count-1);
+                font.Value=options.FontSize; columns.SelectedIndex=options.Columns;
+                showMetric();
+            };
+            Action editMetric=delegate {
+                int index=list.SelectedIndex;
+                if(binding || index<0) return;
+                var item=options.Items[index];
+                item.Set("enabled",enabled.Checked); item.Set("label",label.Text);
+                binding=true;
+                list.Items[index]=RowCaption(item);
+                binding=false;
+                save();
+            };
+            enabled.CheckedChanged+=delegate { editMetric(); };
+            label.TextChanged+=delegate { editMetric(); };
+            Action<int> moveMetric=delegate(int step) {
+                int index=list.SelectedIndex, dest=index+step;
+                if(index<0 || dest<0 || dest>=options.Items.Count) return;
+                var item=options.Items[index]; options.Items.RemoveAt(index); options.Items.Insert(dest,item);
+                bind(dest); save();
+            };
+            up.Click+=delegate { moveMetric(-1); };
+            down.Click+=delegate { moveMetric(1); };
+            remove.Click+=delegate {
+                int index=list.SelectedIndex;
+                if(index<0) return;
+                options.Items.RemoveAt(index); bind(index); save();
+            };
+            add.Click+=delegate {
+                int index=types.SelectedIndex;
+                if(index<0) return;
+                options.Add(index,ClassicOptions.Labels[index],true); bind(options.Items.Count-1); save();
+            };
+            bind(0); var reset=SoftButton(UiText.ResetArrangement);
             reset.Click+=delegate { var defaults=ClassicOptions.Read(new JMap()); options.Items.Clear(); options.Items.AddRange(defaults.Items);
-                options.FontSize=defaults.FontSize; options.Columns=defaults.Columns; bind(); save(); };
+                options.FontSize=defaults.FontSize; options.Columns=defaults.Columns; bind(0); save(); };
             metrics.AddWide(reset,3);
-            var graph=new SectionCard("曲线与按键框");
+            var graph=new SectionCard(UiText.GraphAndKeys);
             var seconds=MakeNum(15,600,0,false); seconds.Value=options.Seconds;
             seconds.ValueChanged+=delegate { options.Seconds=(int)seconds.Value; save(); };
-            graph.AddRow("曲线显示时间",seconds,"秒"); var shortcuts=Flow(); shortcuts.WrapContents=true;
-            foreach(int time in new int[]{30,60,120,300,600}) { int t=time; var b=MiniButton(t<60?"30秒":(t/60)+"分钟");
+            var height=MakeNum(50,140,0,false); height.Value=options.Height;
+            height.ValueChanged+=delegate { options.Height=(int)height.Value; save(); };
+            graph.AddPair(UiText.GraphDuration,seconds,UiText.GraphPixelHeight,height);
+            var shortcuts=Flow(); shortcuts.WrapContents=true;
+            foreach(int time in new int[]{30,60,120,300,600}) { int t=time; var b=MiniButton(t<60?UiText.ThirtySeconds:string.Format(UiText.Minutes, (t/60)));
                 b.Click+=delegate { seconds.Value=t; }; shortcuts.Controls.Add(b); }
             graph.AddWide(shortcuts,2);
-            var height=MakeNum(50,140,0,false); height.Value=options.Height;
-            height.ValueChanged+=delegate { options.Height=(int)height.Value; save(); }; graph.AddRow("曲线图高度",height,"px");
-            var counts=new CheckBox { AutoSize=true,Text="在按键框内显示每个键的按下次数",Checked=options.Counts };
-            counts.CheckedChanged+=delegate { options.Counts=counts.Checked; save(); }; graph.AddWide(counts,2);
-            var modules=new SectionCard("悬浮窗布局", "勾选要显示的内容，用上下箭头调整顺序。");
-            var presets=Flow(); presets.WrapContents=true; modules.AddWide(presets,2);
+            var keysCard=new SectionCard(UiText.DesktopKeysSettings);
+            var counts=new CheckBox { AutoSize=true,Text=UiText.ShowBoxCounts,Checked=options.Counts };
+            counts.CheckedChanged+=delegate { options.Counts=counts.Checked; save(); }; keysCard.AddWide(counts,2);
+            var barsCard=new SectionCard(UiText.DesktopBarsSettings);
+            var bars=MakeNum(60,360,0,false); bars.Value=options.BarHeight;
+            bars.ValueChanged+=delegate { options.BarHeight=(int)bars.Value; save(); }; barsCard.AddRow(UiText.TrailHeight,bars,UiText.Pixels);
+            var modules=new SectionCard(UiText.OverlayLayout);
             var boxes=new CheckBox[4];
-            string[] titles={"按键轨迹","按键框","KPS 统计","KPS 曲线"};
+            string[] titles={UiText.TrailsModule,UiText.KeyBoxes,UiText.KpsStatsModule,UiText.KpsGraph};
             bool[] flags={options.Bars,options.KeyBoxes,options.Metrics,options.Graph};
             Action visibility=null;
             Action apply=delegate {
@@ -193,7 +221,7 @@ namespace KPSOverlaySettings
                 line.Controls.Add(box);
                 foreach(int step in new[]{-1,1}) {
                     int dest=row+step;
-                    var move=MiniButton(step<0?"↑ 上移":"↓ 下移"); move.Enabled=dest>=0 && dest<4;
+                    var move=MiniButton(step<0?UiText.MoveUp:UiText.MoveDown); move.Enabled=dest>=0 && dest<4;
                     move.Click+=delegate {
                         string module=options.Order[row]; options.Order.RemoveAt(row); options.Order.Insert(dest,module);
                         bindModules(); save();
@@ -205,36 +233,30 @@ namespace KPSOverlaySettings
             bindModules();
             var gap=MakeNum(0,120,0,false); gap.Value=options.ModuleGap;
             gap.ValueChanged+=delegate { options.ModuleGap=(int)gap.Value; save(); };
-            modules.AddRow("模块间距",gap,"px");
-            string[] namesPreset={"经典 KPS","按键轨迹","全部显示","仅统计"}; int[] masks={14,3,15,4};
-            for(int i=0;i<4;i++) {
-                int mask=masks[i]; var b=SoftButton(namesPreset[i]); presets.Controls.Add(b);
-                b.Click+=delegate {
-                    options.Order.Clear(); options.Order.AddRange(ClassicOptions.Modules);
-                    for(int j=0;j<4;j++) flags[j]=(mask&(1<<j))!=0;
-                    bindModules(); apply();
-                };
-            }
-            var bars=MakeNum(60,360,0,false); bars.Value=options.BarHeight;
-            bars.ValueChanged+=delegate { options.BarHeight=(int)bars.Value; save(); }; modules.AddRow("按键轨迹高度",bars,"px");
             var alpha=MakeNum(15,100,0,false); alpha.Value=options.Opacity;
-            alpha.ValueChanged+=delegate { options.Opacity=(int)alpha.Value; save(); }; modules.AddRow("整体不透明度",alpha,"%");
+            alpha.ValueChanged+=delegate { options.Opacity=(int)alpha.Value; save(); };
+            modules.AddPair(UiText.ModuleGap,gap,UiText.Opacity,alpha);
             var skin=DesktopAppearance(options,save);
-            visibility=delegate { metrics.Visible=options.Metrics; graph.Visible=options.KeyBoxes || options.Graph;
-                counts.Visible=options.KeyBoxes; RowVisible(seconds,options.Graph); shortcuts.Visible=options.Graph;
-                RowVisible(height,options.Graph); RowVisible(bars,options.Bars); };
-            visibility();
-            metrics.AllowFolding(true); graph.AllowFolding(true);
+            barsCard.AllowFolding(false);
+            keysCard.AllowFolding(false);
+            metrics.AllowFolding(false);
+            graph.AllowFolding(false);
             skin.AllowFolding(false);
-            AddCards(page,modules,skin,BuildDesktopCard(),metrics,graph);
+            visibility=delegate {
+                barsCard.SetFolded(!options.Bars);
+                keysCard.SetFolded(!options.KeyBoxes);
+                metrics.SetFolded(!options.Metrics);
+                graph.SetFolded(!options.Graph);
+            };
+            visibility();
+            AddCards(page,modules,barsCard,keysCard,metrics,graph,skin,BuildDesktopCard());
             reloadDesktop=delegate(JMap state) {
                 syncingDesktop=true;
                 try {
                     options=desktopOptions=ClassicOptions.Read(state);
-                    overlayViewBox.SelectedIndex=OverlayForm.ReadView(state);
                     overlayZoomNum.Value=(decimal)Math.Round(100*OverlayForm.ReadZoom(state));
                     flags=new[]{options.Bars,options.KeyBoxes,options.Metrics,options.Graph};
-                    bind(); bindModules();
+                    bind(Math.Max(0,list.SelectedIndex)); bindModules();
                     binding=true;
                     seconds.Value=options.Seconds; height.Value=options.Height; counts.Checked=options.Counts;
                     gap.Value=options.ModuleGap; bars.Value=options.BarHeight; alpha.Value=options.Opacity;
@@ -275,7 +297,7 @@ namespace KPSOverlaySettings
         bool SaveDesktopState(string statePath, Action<JMap> change)
         {
             try { OverlayForm.UpdateState(statePath, change); return true; }
-            catch (Exception ex) { Notify("无法保存悬浮窗设置：" + ex.Message); return false; }
+            catch (Exception ex) { Notify(string.Format(UiText.OverlaySaveError, ex.Message)); return false; }
         }
 
         // ---- 右侧：全高可缩放交互预览区 ------------------------------------
@@ -302,12 +324,12 @@ namespace KPSOverlaySettings
             host.RowStyles.Add(new RowStyle(SizeType.AutoSize)); host.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             frame.Controls.Add(host);
             var header=Flow(); header.WrapContents=true; header.Dock=DockStyle.Fill; header.Padding=new Padding(8);
-            var title=new Label { Text="桌面悬浮窗预览", AutoSize=true };
-            var summary=new Label { AutoSize=true }; desktopDemoBox=new CheckBox { AutoSize=true, Text="模拟按键", Checked=false };
+            var title=new Label { Text=UiText.OverlayPreview, AutoSize=true };
+            var summary=new Label { AutoSize=true }; desktopDemoBox=new CheckBox { AutoSize=true, Text=UiText.Simulate, Checked=false };
             header.Controls.Add(title); header.SetFlowBreak(title,true); header.Controls.Add(summary); header.Controls.Add(desktopDemoBox); host.Controls.Add(header,0,0);
             desktopCanvas=new BufferedCanvas { Dock=DockStyle.Fill,Margin=Padding.Empty }; host.Controls.Add(desktopCanvas,0,1);
             var pan=new ViewportPan(desktopCanvas); float viewportZoom=1;
-            var reset=MiniButton("适应窗口"); header.Controls.Add(reset);
+            var reset=MiniButton(UiText.FitWindow); header.Controls.Add(reset);
             reset.Click+=delegate { viewportZoom=1; pan.Offset=Point.Empty; desktopCanvas.Invalidate(); };
             desktopCanvas.MouseWheel+=delegate(object s,MouseEventArgs e) {
                 viewportZoom=(float)ClampD(viewportZoom*Math.Pow(1.12,e.Delta/120.0),0.25,4); desktopCanvas.Invalidate();
@@ -315,12 +337,12 @@ namespace KPSOverlaySettings
             desktopDemoBox.CheckedChanged+=delegate { CreateDesktopFeed(); };
             desktopTimer.Tick+=delegate { desktopCanvas.Invalidate(); };
             desktopCanvas.Paint+=delegate(object sender,PaintEventArgs e) {
-                if(desktopOptions==null || overlayViewBox==null || overlayZoomNum==null) return;
+                if(desktopOptions==null || overlayZoomNum==null) return;
                 if(desktopFeed==null) CreateDesktopFeed();
                 desktopFeed.Tick();
                 int zoom=(int)overlayZoomNum.Value;
-                Size size=desktopRenderer.Measure(desktopOptions,OverlayForm.Views[overlayViewBox.SelectedIndex],zoom/100f);
-                summary.Text=size.Width+"×"+size.Height+" · 缩放 "+zoom+"% · 不透明度 "+desktopOptions.Opacity+"%";
+                Size size=desktopRenderer.Measure(desktopOptions,"classic",zoom/100f);
+                summary.Text=string.Format(UiText.PreviewSummary, size.Width, size.Height, zoom, desktopOptions.Opacity);
                 var g=e.Graphics; g.Clear(Color.FromArgb(37,42,52));
                 using(var tile=new SolidBrush(Color.FromArgb(48,54,65)))
                     for(int y=0;y<desktopCanvas.Height;y+=24) for(int x=(y/24%2)*24;x<desktopCanvas.Width;x+=48) g.FillRectangle(tile,x,y,24,24);

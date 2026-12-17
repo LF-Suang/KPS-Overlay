@@ -10,7 +10,7 @@ namespace KPSOverlaySettings
         ListBox modeList;
         Label templateHeading;
         readonly List<string> modeKeys = new List<string>();
-        Button setDefaultBtn, delModeBtn;
+        Button delModeBtn;
 
         // ---- 左侧栏：模板列表 ----------------------------------------------
         void BuildLeftRail(TableLayoutPanel host)
@@ -42,7 +42,7 @@ namespace KPSOverlaySettings
 
             stack.Controls.Add(templateHeading=new Label
             {
-                Text = "模板列表",
+                Text = UiText.TemplateList,
                 BackColor=Theme.Card, Dock=DockStyle.Fill, Padding=new Padding(6,5,4,5),
                 Font = Theme.UiBold,
                 ForeColor = Theme.Text,
@@ -84,37 +84,33 @@ namespace KPSOverlaySettings
                 Dock = DockStyle.Top,
                 AutoSize = true,
                 ColumnCount = 2,
-                RowCount = 2,
+                RowCount = 1,
                 Margin = new Padding(0, 10, 0, 0),
                 BackColor = Theme.Rail
             };
             modeBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             modeBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            int btnH = Math.Max(Theme.Dpi(32), TextRenderer.MeasureText("设为默认模板", Theme.Ui).Height + 12);
-            Button addBtn = SoftButton("＋ 新建");
-            delModeBtn = SoftButton("删除");
-            setDefaultBtn = SoftButton("设为默认模板");
+            int btnH = Math.Max(Theme.Dpi(32), TextRenderer.MeasureText(UiText.Delete, Theme.Ui).Height + 12);
+            Button addBtn = SoftButton(UiText.New);
+            delModeBtn = SoftButton(UiText.Delete);
             addBtn.AutoSize = false; addBtn.Padding = new Padding(2, 0, 2, 0); addBtn.Height = btnH; addBtn.Dock = DockStyle.Fill;
             delModeBtn.AutoSize = false; delModeBtn.Padding = new Padding(2, 0, 2, 0); delModeBtn.Height = btnH; delModeBtn.Dock = DockStyle.Fill;
-            setDefaultBtn.AutoSize = false; setDefaultBtn.Padding = new Padding(2, 0, 2, 0); setDefaultBtn.Height = btnH; setDefaultBtn.Dock = DockStyle.Fill;
-            addBtn.Margin = new Padding(0, 0, 4, 6);
-            delModeBtn.Margin = new Padding(4, 0, 0, 6);
-            setDefaultBtn.Margin = new Padding(0, 0, 0, 0);
+            addBtn.Margin = new Padding(0, 0, 4, 0);
+            delModeBtn.Margin = new Padding(4, 0, 0, 0);
             addBtn.Click += OnAddModeClick;
             delModeBtn.Click += DelMode;
-            setDefaultBtn.Click += delegate
-            {
-                if (currentMode == null) return;
-                BeginAction();
-                store.Root.Set("defaultMode", currentMode);
-                MarkDirty();
-                RefreshModeList();
-            };
             modeBtns.Controls.Add(addBtn, 0, 0);
             modeBtns.Controls.Add(delModeBtn, 1, 0);
-            modeBtns.Controls.Add(setDefaultBtn, 0, 1);
-            modeBtns.SetColumnSpan(setDefaultBtn, 2);
             stack.Controls.Add(modeBtns, 0, 2);
+        }
+
+        void SetCurrentAsDefault()
+        {
+            if (currentMode == null || currentMode == store.Root.Str("defaultMode", "")) return;
+            BeginAction();
+            store.Root.Set("defaultMode", currentMode);
+            MarkDirty();
+            RefreshModeList();
         }
 
         int dropSlot=-1;
@@ -122,19 +118,21 @@ namespace KPSOverlaySettings
         {
             if(slot==dropSlot) return;
             dropSlot=slot;
-            templateHeading.Text=slot<0?"模板列表":slot==modeKeys.Count?"移到列表末尾":"在此处插入模板";
+            templateHeading.Text=slot<0?UiText.TemplateList:slot==modeKeys.Count?UiText.MoveToEnd:UiText.InsertHere;
             templateHeading.ForeColor=slot<0?Theme.Text:Theme.AccentDark;
             modeList.Invalidate();
         }
         void WireTemplateActions()
         {
             var menu=new ContextMenuStrip(); modeList.ContextMenuStrip=menu;
-            menu.Items.Add("复制模板",null,delegate { PromptTemplate(true); });
-            var setDefault=menu.Items.Add("设为默认",null,delegate { setDefaultBtn.PerformClick(); });
-            menu.Items.Add("重命名",null,delegate { PromptTemplate(false); });
-            var delete=menu.Items.Add("删除模板",null,DelMode);
+            menu.Items.Add(UiText.CopyTemplate,null,delegate { PromptTemplate(true); });
+            var setDefault=menu.Items.Add(UiText.SetDefault,null,delegate { SetCurrentAsDefault(); });
+            menu.Items.Add(UiText.Rename,null,delegate { PromptTemplate(false); });
+            var delete=menu.Items.Add(UiText.DeleteTemplate,null,DelMode);
             menu.Opening+=delegate(object s,System.ComponentModel.CancelEventArgs e) {
-                e.Cancel=modeList.SelectedIndex<0; delete.Enabled=delModeBtn.Enabled; setDefault.Enabled=setDefaultBtn.Enabled;
+                e.Cancel=modeList.SelectedIndex<0;
+                delete.Enabled=delModeBtn.Enabled;
+                setDefault.Enabled=currentMode!=null && currentMode!=store.Root.Str("defaultMode","");
             };
             Point origin=Point.Empty; string source=null; modeList.AllowDrop=true;
             modeList.MouseDown+=delegate(object sender,MouseEventArgs e) {
@@ -149,7 +147,7 @@ namespace KPSOverlaySettings
                 try { modeList.DoDragDrop(source,DragDropEffects.Move); }
                 finally { source=null; IndicateDrop(-1); }
             };
-            tips.SetToolTip(modeList,"拖动模板调整顺序。松开鼠标后，模板会移到紫线处。");
+            tips.SetToolTip(modeList,UiText.ReorderHint);
             modeList.DragLeave+=delegate { IndicateDrop(-1); };
             modeList.DragOver+=delegate(object sender,DragEventArgs e) {
                 if(source==null) { e.Effect=DragDropEffects.None; return; }
@@ -172,9 +170,9 @@ namespace KPSOverlaySettings
         }
         void PromptTemplate(bool copy)
         {
-            string name=Prompt.Show("输入模板名称",copy ? "复制模板" : "重命名",currentMode+(copy ? "-copy" : ""),this);
+            string name=Prompt.Show(UiText.EnterName,copy ? UiText.CopyTemplate : UiText.Rename,currentMode+(copy ? "-copy" : ""),this);
             if(string.IsNullOrWhiteSpace(name) || (!copy && name.Trim()==currentMode)) return;
-            if(!ChangeTemplateName(name.Trim(),copy)) MessageBox.Show(this,"模板名称已存在。");
+            if(!ChangeTemplateName(name.Trim(),copy)) MessageBox.Show(this,UiText.NameExists);
         }
         internal bool ChangeTemplateName(string name,bool copy)
         {
@@ -222,7 +220,7 @@ namespace KPSOverlaySettings
             }
             if (isDef)
             {
-                TextRenderer.DrawText(e.Graphics, "默认", Theme.UiSmall,
+                TextRenderer.DrawText(e.Graphics, UiText.Default, Theme.UiSmall,
                     new Rectangle(e.Bounds.Right - 46, e.Bounds.Y, 40, e.Bounds.Height),
                     Theme.Ok, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
             }
@@ -230,10 +228,10 @@ namespace KPSOverlaySettings
 
         static string FormatModeName(string k)
         {
-            if (k == "std") return "osu!std";
-            if (k == "taiko") return "osu!taiko";
-            if (k == "catch") return "osu!catch";
-            if (LinkedCount(k)>0) return "Mania " + LinkedCount(k) + "K";
+            if (k == "std") return UiText.StandardMode;
+            if (k == "taiko") return UiText.TaikoMode;
+            if (k == "catch") return UiText.CatchMode;
+            if (LinkedCount(k)>0) return string.Format(UiText.ManiaName, LinkedCount(k));
             return k;
         }
 
@@ -298,12 +296,6 @@ namespace KPSOverlaySettings
 
         void UpdateModeButtons()
         {
-            if (setDefaultBtn != null)
-            {
-                bool isDef = currentMode != null && currentMode == store.Root.Str("defaultMode", "");
-                setDefaultBtn.Enabled = currentMode != null && !isDef;
-                setDefaultBtn.Text = isDef ? "当前默认模板" : "设为默认模板";
-            }
             if (delModeBtn != null)
                 delModeBtn.Enabled = currentMode != null && ConfigStore.Modes(store.Root).Count > 1;
         }
@@ -386,6 +378,11 @@ namespace KPSOverlaySettings
             else if (bm == "none" || bm == "off" || !m.Bool("showKeys", true)) keyBoxModeBox.SelectedIndex = 2;
             else keyBoxModeBox.SelectedIndex = 0;
 
+            string lm = m.Str("labelMode", "");
+            if (lm == "pressed") labelModeBox.SelectedIndex = 1;
+            else if (lm == "none" || lm == "off" || !m.Bool("showLabels", true)) labelModeBox.SelectedIndex = 2;
+            else labelModeBox.SelectedIndex = 0;
+
             foreach (var e in overlayChecks) e.Value.Checked = m.Bool(e.Key, e.Key != "barFade");
             RenderSlots();
             foreach (var e in overlayNums) e.Value.Value = (decimal)ClampD(m.Num(e.Key, overlayDefaults[e.Key]), (double)e.Value.Minimum, (double)e.Value.Maximum);
@@ -429,6 +426,11 @@ namespace KPSOverlaySettings
             else if (bmIdx == 2) { m.Set("showKeys", false); if(m.Has("keyBoxMode")) m.Set("keyBoxMode", "none"); }
             else { if (m.Has("showKeys")) m.Set("showKeys", true); m.Remove("keyBoxMode"); }
 
+            int lmIdx = labelModeBox.SelectedIndex;
+            if (lmIdx == 1) { m.Set("labelMode", "pressed"); m.Set("showLabels", true); }
+            else if (lmIdx == 2) { m.Set("showLabels", false); if(m.Has("labelMode")) m.Set("labelMode", "none"); }
+            else { if (m.Has("showLabels")) m.Set("showLabels", true); m.Remove("labelMode"); }
+
             foreach (var e in overlayChecks)
             {
                 bool def = e.Key != "barFade";
@@ -451,13 +453,13 @@ namespace KPSOverlaySettings
         // ---- 模式增删与保存 ------------------------------------------------
         void OnAddModeClick(object s, EventArgs e)
         {
-            string raw = Prompt.Show("输入模板名称", "新建模板", "", this);
+            string raw = Prompt.Show(UiText.EnterName, UiText.NewTemplate, "", this);
             if (string.IsNullOrEmpty(raw)) return;
             string name = raw.Trim();
             if (name.Length == 0) return;
             if (ConfigStore.Modes(store.Root).Has(name))
             {
-                MessageBox.Show("模板「" + name + "」已存在，已切换到这个模板。", "KPS Overlay 设置");
+                MessageBox.Show(string.Format(UiText.TemplateExists, name), UiText.DialogTitle);
                 modeList.SelectedIndex=modeKeys.IndexOf(name);
                 return;
             }
@@ -494,8 +496,8 @@ namespace KPSOverlaySettings
         {
             if (currentMode == null) return;
             JMap modes = ConfigStore.Modes(store.Root);
-            if (modes.Count <= 1) { MessageBox.Show("请至少保留一个模板。", "KPS Overlay 设置"); return; }
-            if (MessageBox.Show("确定删除模板「" + currentMode + "」？对应的模式会解除绑定，已录入的键位会保留。", "KPS Overlay 设置",
+            if (modes.Count <= 1) { MessageBox.Show(UiText.KeepTemplate, UiText.DialogTitle); return; }
+            if (MessageBox.Show(string.Format(UiText.ConfirmDelete, currentMode), UiText.DialogTitle,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             BeginAction();
             RenameOwner("");

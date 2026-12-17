@@ -74,11 +74,18 @@ static bool validDateKey(const std::string &s) {
 enum class TotalPeriod { Startup, Day, Run, Lifetime };
 static TotalPeriod totalPeriod = TotalPeriod::Startup;
 static U startupTotal = 0, runTotal = 0, dayTotal = 0;
+enum class AvgMode { RunActive, StartupActive, StartupTotal };
+enum class ResetPeriod { Run, Startup, Daily };
+static AvgMode avgMode = AvgMode::RunActive;
+static ResetPeriod peakReset = ResetPeriod::Run, sessionReset = ResetPeriod::Run;
+static ResetPeriod elapsedReset = ResetPeriod::Run, holdReset = ResetPeriod::Run;
+static unsigned runPeak = 0, startupPeak = 0, dailyPeak = 0;
 static std::string gameDate;
 static void advanceGameDate(const std::string &date) {
   if (gameDate == date) return;
   gameDate = date;
   dayTotal = 0;
+  dailyPeak = 0;
   dirty = true;
 }
 static U &displayTotal() {
@@ -89,10 +96,30 @@ static U &displayTotal() {
     default: return startupTotal;
   }
 }
-static unsigned peak = 0;
-static U session = 0, firstTapMs = 0;
 static constexpr U AVG_IDLE_THRESHOLD_MS = 1500;
-static U lastTapMs = 0, lastActivityMs = 0, idleMs = 0, avgEndMs = 0;
+static bool idleGap(U now, U lastActMs) {
+  return lastActMs && now > lastActMs && now - lastActMs >= AVG_IDLE_THRESHOLD_MS;
+}
+struct AverageWindow {
+  U session = 0, firstTapMs = 0, lastActivityMs = 0, idleMs = 0, avgEndMs = 0;
+
+  void tap(U now, bool hadKeyDown) {
+    if (!session) firstTapMs = now;
+    else if (!hadKeyDown && idleGap(now, lastActivityMs))
+      idleMs += now - lastActivityMs;
+    ++session;
+    lastActivityMs = now;
+    avgEndMs = 0;
+  }
+  U effectiveMs(U now, bool active, bool keyHeld) const {
+    if (!session) return 0;
+    U end = now;
+    if (!active) end = avgEndMs ? avgEndMs : lastActivityMs;
+    else if (!keyHeld && idleGap(now, lastActivityMs)) end = lastActivityMs;
+    return end > firstTapMs + idleMs ? end - firstTapMs - idleMs : 0;
+  }
+};
+static AverageWindow runAvg, startupAvg;
 static U configVersion=1;
 static std::vector<U> down, counts;
 static std::vector<unsigned> upSamples;
@@ -109,10 +136,11 @@ static U clockms() {
   return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 static U runResetGen = 0, holdSumMs = 0, holdCount = 0, lastHoldMs = 0;
+static U startupHoldSumMs = 0, startupHoldCount = 0;
 static void resetRunStats() {
   ++runResetGen;
-  peak = 0;
-  session = firstTapMs = lastTapMs = lastActivityMs = idleMs = avgEndMs = 0;
+  runPeak = 0;
+  runAvg = {};
   holdSumMs = holdCount = lastHoldMs = 0;
   taps.clear();
   size_t n = activeKeys().size();
@@ -176,21 +204,11 @@ static void clearTitleState() {
 static bool anyTrackedKeyDown() {
   return std::any_of(down.begin(), down.end(), [](U d) { return d != 0; });
 }
-static bool idleGap(U now, U lastActMs) {
-  return lastActMs && now > lastActMs && now - lastActMs >= AVG_IDLE_THRESHOLD_MS;
-}
 static void freezeAvg() {
-  if (session && !avgEndMs)
-    avgEndMs = anyTrackedKeyDown() ? clockms() : (lastActivityMs ? lastActivityMs : lastTapMs);
-}
-static U effectiveMs(U now, U firstMs, U lastActMs, U endFrozenMs, U idleAccum,
-                         U sess, bool active, bool keyHeld) {
-  if (!sess || !firstMs) return 0;
-  U endMs = now;
-  if (!active) endMs = endFrozenMs ? endFrozenMs : lastActMs;
-  else if (!keyHeld && idleGap(now, lastActMs)) endMs = lastActMs;
-  U elapsed = endMs > firstMs ? endMs - firstMs : 0;
-  return elapsed > idleAccum ? elapsed - idleAccum : 0;
+  const bool held = anyTrackedKeyDown();
+  for (auto *avg : {&runAvg, &startupAvg})
+    if (avg->session && !avg->avgEndMs)
+      avg->avgEndMs = held ? clockms() : avg->lastActivityMs;
 }
 static double computeAvg(U effectiveMs, U sess) {
   double rawAvg = effectiveMs ? 1000.0 * sess / effectiveMs : 0.0;
@@ -230,12 +248,20 @@ static void releaseLane(size_t col, U now, bool recovered) {
   const bool trackRun = playing || (!online && (!osuPresent || titlePlaying));
   if (!recovered) {
     lastHoldMs = now >= down[col] ? now - down[col] : 0;
-    if (trackRun) { holdSumMs += lastHoldMs; ++holdCount; }
+    if (trackRun) {
+      holdSumMs += lastHoldMs;
+      ++holdCount;
+      startupHoldSumMs += lastHoldMs;
+      ++startupHoldCount;
+    }
   }
   down[col] = 0;
   upSamples[col] = 0;
   events.push_back({++seq, col, 0, now});
-  if (session && trackRun) lastActivityMs = now;
+  if (trackRun) {
+    if (runAvg.session) runAvg.lastActivityMs = now;
+    if (startupAvg.session) startupAvg.lastActivityMs = now;
+  }
 }
 
 // Only validate lanes that Raw Input already put down. Never infer presses.
@@ -292,16 +318,12 @@ static void keyEvent(int vk, bool pressed, U timestamp = 0) {
   ++counts[col];
   taps.push_back(now);
   if (trackRun) {
-    if (!session) {
-      firstTapMs = now;
-      idleMs = 0;
-    } else if (!hadKeyDown && idleGap(now, lastActivityMs)) {
-      idleMs += now - lastActivityMs;
-    }
-    ++session;
-    lastTapMs = lastActivityMs = now;
-    avgEndMs = 0;
-    peak = std::max(peak, (unsigned)taps.size());
+    runAvg.tap(now, hadKeyDown);
+    startupAvg.tap(now, hadKeyDown);
+    const unsigned kps = (unsigned)taps.size();
+    runPeak = std::max(runPeak, kps);
+    startupPeak = std::max(startupPeak, kps);
+    dailyPeak = std::max(dailyPeak, kps);
   }
   if (playing || (!online && offlineCount)) {
     for (U *counter : {&total, &startupTotal, &runTotal, &dayTotal})
@@ -321,8 +343,18 @@ std::string snapshot(std::string *statsOnly=nullptr) {
   static size_t k0=0, n0=0;
   static bool p0=false, off0=false, active0=false;
   static U end0=0, r0=0;
+  static unsigned peak0=0;
+  const unsigned peak = peakReset == ResetPeriod::Daily ? dailyPeak :
+                        peakReset == ResetPeriod::Startup ? startupPeak : runPeak;
+  const U session = sessionReset == ResetPeriod::Daily ? dayTotal :
+                    sessionReset == ResetPeriod::Startup ? startupAvg.session : runAvg.session;
+  const U avgEndMs = avgMode == AvgMode::RunActive ? runAvg.avgEndMs : startupAvg.avgEndMs;
   const bool active = playing || (!online && (!osuPresent || titlePlaying));
   const U shown = displayTotal();
+  static U session0 = 0;
+  if (peak0 != peak || session0 != session) cached.clear();
+  session0 = session;
+  peak0 = peak;
   if (r0==runResetGen && active0==active && end0==avgEndMs && previousConfig==configVersion && !cached.empty() && now-time0<250 && e0==epoch && s0==seq && t0==shown && k0==taps.size() && n0==events.size() && playing==p0 && offlineCount==off0) { if(statsOnly) *statsOnly=compact; return cached; }
   r0=runResetGen; active0=active; end0=avgEndMs;
   previousConfig=configVersion; time0=now; e0=epoch; s0=seq; t0=shown; k0=taps.size(); n0=events.size(); p0=playing; off0=offlineCount;
@@ -334,8 +366,21 @@ std::string snapshot(std::string *statsOnly=nullptr) {
       ds.push_back(nullptr);
   }
   const auto recent = events;
-  const U elapsed = effectiveMs(now, firstTapMs, lastActivityMs, avgEndMs, idleMs,
-                                session, active, anyTrackedKeyDown());
+  const bool held = anyTrackedKeyDown();
+  const U runEffectiveMs = runAvg.effectiveMs(now, active, held);
+  const U startupEffectiveMs = startupAvg.effectiveMs(now, active, held);
+  const U elapsed = elapsedReset == ResetPeriod::Startup ? startupEffectiveMs : runEffectiveMs;
+  const U holdSum = holdReset == ResetPeriod::Startup ? startupHoldSumMs : holdSumMs;
+  const U samples = holdReset == ResetPeriod::Startup ? startupHoldCount : holdCount;
+  double avg;
+  if (avgMode == AvgMode::StartupTotal) {
+    const U duration = startupAvg.session ? (now > startupAvg.firstTapMs ? now - startupAvg.firstTapMs : 1) : 0;
+    avg = computeAvg(duration, startupAvg.session);
+  } else if (avgMode == AvgMode::StartupActive) {
+    avg = computeAvg(startupEffectiveMs, startupAvg.session);
+  } else {
+    avg = computeAvg(runEffectiveMs, runAvg.session);
+  }
   J data = J{{"now", now},
            {"mode", mode},{"gameMode",activeGame},{"configVersion",configVersion},
            {"online", online},
@@ -345,8 +390,8 @@ std::string snapshot(std::string *statsOnly=nullptr) {
            {"seq", seq},
            {"kps", taps.size()},
            {"peak", peak}, {"session", session},
-           {"avg", computeAvg(elapsed, session)}, {"elapsedMs", elapsed},
-           {"avgHoldMs", holdCount ? (U)std::llround((double)holdSumMs / holdCount) : 0},
+           {"avg", avg}, {"elapsedMs", elapsed},
+           {"avgHoldMs", samples ? (U)std::llround((double)holdSum / samples) : 0},
            {"lastHoldMs", lastHoldMs},
            {"total", std::to_string(shown)},
            {"counts", counts},
@@ -395,6 +440,7 @@ static bool saveStats(bool (*writeFile)(const std::string &) = writeStatsFile) {
   std::lock_guard<std::mutex> writer(statsFileMu);
   const U start = clockms();
   U savedTotal, savedDayTotal;
+  unsigned savedDailyPeak;
   bool savedOfflineCount;
   std::string savedDate;
   decltype(dailyCounts) days;
@@ -405,6 +451,7 @@ static bool saveStats(bool (*writeFile)(const std::string &) = writeStatsFile) {
     savedOfflineCount = offlineCount;
     savedDate = gameDate;
     savedDayTotal = dayTotal;
+    savedDailyPeak = dailyPeak;
     days = dailyCounts;
     dirty = false; // Concurrent presses set it again while the file is in flight.
   }
@@ -412,6 +459,7 @@ static bool saveStats(bool (*writeFile)(const std::string &) = writeStatsFile) {
   try {
     ok = writeFile(J{{"total", std::to_string(savedTotal)}, {"daily", days},
                      {"gameDate", savedDate}, {"dayTotal", savedDayTotal},
+                     {"dailyPeak", savedDailyPeak},
                      {"offlineCount", savedOfflineCount}}.dump(2) + "\n");
   } catch (const std::exception &) { /* Retry at the next autosave. */ }
   std::lock_guard<std::mutex> l(mu);
@@ -487,8 +535,28 @@ static void reloadBindings(bool first) {
   std::string def=j.at("defaultMode"); decltype(bindings) next; decltype(profiles) names;
   bool nextTosu = j.value("tosuEnabled", true);
   TotalPeriod nextPeriod = TotalPeriod::Startup;
+  AvgMode nextAvg = AvgMode::RunActive;
+  ResetPeriod nextPeak = ResetPeriod::Run, nextSession = ResetPeriod::Run;
+  ResetPeriod nextElapsed = ResetPeriod::Run, nextHold = ResetPeriod::Run;
   if (j.contains("stats") && j["stats"].is_object()) {
     const auto &stats = j.at("stats");
+    auto avg = stats.find("avgMode");
+    if (avg != stats.end()) {
+      if (*avg == "startup_active") nextAvg = AvgMode::StartupActive;
+      else if (*avg == "startup_total") nextAvg = AvgMode::StartupTotal;
+    }
+    auto resetPeriod = [&](const char *key, bool allowDaily) {
+      auto it = stats.find(key);
+      if (it != stats.end()) {
+        if (*it == "startup") return ResetPeriod::Startup;
+        if (allowDaily && *it == "daily") return ResetPeriod::Daily;
+      }
+      return ResetPeriod::Run;
+    };
+    nextPeak = resetPeriod("peakReset", true);
+    nextSession = resetPeriod("sessionReset", true);
+    nextElapsed = resetPeriod("elapsedReset", false);
+    nextHold = resetPeriod("holdReset", false);
     auto period = stats.find("totalReset");
     if (period != stats.end()) {
       if (*period == "daily") nextPeriod = TotalPeriod::Day;
@@ -537,6 +605,11 @@ static void reloadBindings(bool first) {
     tosuTransition = nextTosu ? 1 : -1;
   tosuEnabled = nextTosu;
   totalPeriod = nextPeriod;
+  avgMode = nextAvg;
+  peakReset = nextPeak;
+  sessionReset = nextSession;
+  elapsedReset = nextElapsed;
+  holdReset = nextHold;
   // Keep a manually selected mode across hot reloads when it still exists and
   // the configured default has not changed (the editor also re-sends the mode).
   std::string keepManual = manualMode;
@@ -561,6 +634,9 @@ static void reloadBindings(bool first) {
 }
 static void load(){reloadBindings(true);
   startupTotal = runTotal = dayTotal = 0;
+  startupAvg = {};
+  startupHoldSumMs = startupHoldCount = 0;
+  startupPeak = dailyPeak = 0;
   offlineCount = true;
   gameDate = localDateKey();
   std::ifstream st("stats.json");
@@ -582,9 +658,13 @@ static void load(){reloadBindings(true);
     if (x.contains("offlineCount") && x.at("offlineCount").is_boolean())
       offlineCount = x.at("offlineCount").get<bool>();
     // Legacy daily records also include menu presses. Never use them as game totals.
-    if (x.contains("gameDate") && x.at("gameDate") == gameDate &&
-        x.contains("dayTotal") && x.at("dayTotal").is_number_unsigned())
-      dayTotal = x.at("dayTotal").get<U>();
+    if (x.contains("gameDate") && x.at("gameDate") == gameDate) {
+      if (x.contains("dayTotal") && x.at("dayTotal").is_number_unsigned())
+        dayTotal = x.at("dayTotal").get<U>();
+      auto peak = x.find("dailyPeak");
+      if (peak != x.end() && peak->is_number_unsigned() && peak->get<U>() <= UINT_MAX)
+        dailyPeak = peak->get<unsigned>();
+    }
     dailyCounts.clear();
     auto days = x.find("daily");
     if (days != x.end() && days->is_object()) {
