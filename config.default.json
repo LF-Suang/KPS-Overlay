@@ -1,7 +1,6 @@
 {
   "defaultMode": "OSU!mania 4k模板",
   "stats": {
-    "totalReset": "startup",
     "width": 274,
     "height": 30,
     "fontScale": 1,
@@ -37,6 +36,8 @@
     "showPeak": true,
     "showTotal": true,
     "bg": false,
+    "x": 0,
+    "y": 0,
     "gap": 23,
     "showKeyBoxes": false,
     "showGraph": false,
@@ -62,12 +63,7 @@
   },
   "modes": {
     "OSU!mania 4k模板": {
-      "keys": [
-        "D",
-        "F",
-        "J",
-        "K"
-      ],
+      "keys": ["D", "F", "J", "K"],
       "width": 26,
       "gap": 15,
       "scale": 1,
@@ -86,16 +82,21 @@
       "speed": 400,
       "fade": 70,
       "counter": false,
-      "keyHeight": 0
+      "x": 0,
+      "y": 0,
+      "keyHeight": 0,
+      "obsScene": {
+        "layout": "manual",
+        "keysX": 49,
+        "keysY": 0,
+        "statsX": 0,
+        "statsY": 329,
+        "width": 274,
+        "height": 456
+      }
     },
     "OSU!mania 多K模板": {
-      "keys": [
-        "D",
-        "F",
-        "Space",
-        "J",
-        "K"
-      ],
+      "keys": ["D", "F", "Space", "J", "K"],
       "width": 35,
       "gap": 0,
       "scale": 1,
@@ -113,13 +114,12 @@
       "height": 300,
       "speed": 550,
       "fade": 70,
-      "counter": false
+      "counter": false,
+      "x": 0,
+      "y": 0
     },
     "OSU!std": {
-      "keys": [
-        "Z",
-        "X"
-      ],
+      "keys": ["Z", "X"],
       "width": 35,
       "gap": 4,
       "scale": 1,
@@ -137,15 +137,12 @@
       "height": 300,
       "speed": 450,
       "fade": 70,
-      "counter": false
+      "counter": false,
+      "x": 0,
+      "y": 0
     },
     "OSU!taiko": {
-      "keys": [
-        "D",
-        "F",
-        "J",
-        "K"
-      ],
+      "keys": ["D", "F", "J", "K"],
       "width": 35,
       "gap": 4,
       "scale": 1,
@@ -163,14 +160,12 @@
       "height": 300,
       "speed": 450,
       "fade": 70,
-      "counter": true
+      "counter": true,
+      "x": 0,
+      "y": 0
     },
     "OSU!catch": {
-      "keys": [
-        "Z",
-        "X",
-        ","
-      ],
+      "keys": ["Z", "X", ","],
       "width": 35,
       "gap": 4,
       "scale": 1,
@@ -188,101 +183,49 @@
       "height": 300,
       "speed": 450,
       "fade": 70,
-      "counter": true
+      "counter": true,
+      "x": 0,
+      "y": 0
     }
   },
+  "customColors": ["#61D8F3", "#FFA500"],
+  "canvasWidth": 1280,
+  "canvasHeight": 490,
   "gameBindings": {
     "std": {
       "template": "OSU!std",
-      "keys": [
-        "Z",
-        "X"
-      ]
+      "keys": ["Z", "X"]
     },
     "taiko": {
       "template": "OSU!taiko",
-      "keys": [
-        "D",
-        "F",
-        "J",
-        "K"
-      ]
+      "keys": ["D", "F", "J", "K"]
     },
     "catch": {
       "template": "OSU!catch",
-      "keys": [
-        "Z",
-        "X",
-        ","
-      ]
+      "keys": ["Z", "X", ","]
     },
     "4k": {
       "template": "OSU!mania 4k模板",
-      "keys": [
-        "D",
-        "F",
-        "J",
-        "K"
-      ]
+      "keys": ["D", "F", "J", "K"]
     },
     "6k": {
       "template": "OSU!mania 多K模板",
-      "keys": [
-        "S",
-        "D",
-        "F",
-        "J",
-        "K",
-        "L"
-      ]
+      "keys": ["S", "D", "F", "J", "K", "L"]
     },
     "7k": {
       "template": "OSU!mania 多K模板",
-      "keys": [
-        "S",
-        "D",
-        "F",
-        "Space",
-        "J",
-        "K",
-        "L"
-      ]
+      "keys": ["S", "D", "F", "Space", "J", "K", "L"]
     },
     "8k": {
-      "keys": [
-        "A",
-        "S",
-        "D",
-        "F",
-        "J",
-        "K",
-        "L",
-        ";"
-      ],
+      "keys": ["A", "S", "D", "F", "Space", "J", "K", "L"],
       "template": "OSU!mania 多K模板"
     },
     "9k": {
-      "keys": [
-        "A",
-        "S",
-        "D",
-        "F",
-        "Space",
-        "J",
-        "K",
-        "L",
-        ";"
-      ],
+      "keys": ["A", "S", "D", "F", "Space", "J", "K", "L", ";"],
       "template": "OSU!mania 多K模板"
     },
     "5k": {
-      "keys": [
-        "D",
-        "F",
-        "Space",
-        "J",
-        "K"
-      ],
+      "keys": ["D", "F", "Space", "J", "K"],
       "template": "OSU!mania 多K模板"
     }
   }
